@@ -1,0 +1,52 @@
+# Formular Zeiterfassungstermin
+
+Ganztägiger Termin je Arbeitstag im Primärkalender.
+
+## Titel
+```
+Florian 07:20-16:20
+```
+- Start setzt das Skript beim ersten PC-Start des Tages (abgerundet auf :00 :10 :15 :20 :30 :40 :45 :50).
+- Ende ist ein Vorschlag (Start + Tagessoll + Pause). Tatsächliches Ende einfach im Titel überschreiben.
+- Schreibweise egal (`6:30- 17:00` wird gelesen), das Skript normalisiert auf `HH:MM-HH:MM`.
+
+## Beschreibung
+```
+Pause: 60 min
+Netto: 8:00 h
+Woche: 24:00 / 40:00 h
+Rest: 16:00 h
+
+---
+
+Abzug: 0 min
+Zusatz: 0 min
+Freitext-Notizen ab hier
+```
+
+| Feld | Wer pflegt | Bedeutung |
+|---|---|---|
+| `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe 60, bei Tagessoll unter 4 h 0. Auch `1:15 h` erlaubt. |
+| `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
+| `Woche` vor `/` | Skript | Kumuliert Montag bis einschließlich dieses Tages |
+| `Woche` hinter `/` | Nutzer | Wochensoll (siehe unten) |
+| `Rest` | Skript | Wochensoll − Woche |
+| `Abzug` | Nutzer | Unterbrechung in Minuten, z. B. Arzttermin |
+| `Zusatz` | Nutzer | Zusätzliche Arbeit außerhalb Start–Ende in Minuten, z. B. im Zug |
+| Zeilen nach `Zusatz` | Nutzer | Notizen, bleiben immer erhalten |
+
+## Wochensoll ändern
+- Standard 40:00.
+- Wert hinter `/` an einem beliebigen Tag ändern → gilt **ab diesem Tag** für den Rest der Woche.
+  `Woche: 16:00 / 32:00 h` am Mittwoch → Mi–Fr 32:00, Mo–Di bleiben 40:00.
+- `/backfill` anhängen → gilt für die **ganze Woche**, auch rückwirkend.
+  `Woche: 16:00 / 32:00 h /backfill` → Mo–Fr 32:00. Der Marker wird danach entfernt.
+
+## Wann wird gerechnet
+- Beim ersten PC-Start des Tages (Anmeldung, Entsperren, Aufwachen): Vortage der Woche werden nachgerechnet, heute wird gesetzt. Am ersten Arbeitstag der Woche wird zusätzlich die Vorwoche abgeschlossen.
+- Jederzeit manuell: `Update-AutoTiming.ps1` (aktuelle Woche) oder `Update-AutoTiming.ps1 -Week 2026-11-23`.
+
+## Beispiele
+- Zahnarzt 2 h, 30 min Pause: `Pause: 30 min`, `Abzug: 120 min`, Notiz `Zahnarzt`.
+- 1,5 h im Zug gearbeitet: `Zusatz: 90 min`.
+- Feiertag am Donnerstag: Termin löschen oder freilassen und am Montag `Woche: … / 32:00 h /backfill`.
