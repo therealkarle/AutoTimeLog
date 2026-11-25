@@ -97,5 +97,53 @@ const w6 = r4.days.map(d => ({ date: d.date, title: d.title, desc: d.desc }));
 const r5 = A.computeWeek(w6, { today: '2026-11-26', mode: 'recalc', state: r4.state });
 eq('keine Änderung beim 2. Lauf', r5.days.map(d => d.changed), [false, false, false, false, false]);
 
+// ---------- Mittagspausentermin ----------
+const lw = [
+  { date: '2026-12-07', title: 'Florian 08:00-17:00', desc: TEMPLATE, lunch: 80 },  // Vergangenheit ohne Abgleich
+  { date: '2026-12-08', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 45 },  // heute
+  { date: '2026-12-09', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60 },
+  { date: '2026-12-10', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: null },
+];
+let L = A.computeWeek(lw, { today: '2026-12-08', mode: 'start', startMin: T(7, 0), state: null });
+eq('Lunch: Vortag ohne Abgleich bleibt 60', A.parseDescription(L.days[0].desc).pause, 60);
+eq('Lunch: Vortag Termin unangetastet', L.days[0].lunchTarget, null);
+eq('Lunch: heute Pause aus Termin 45', A.parseDescription(L.days[1].desc).pause, 45);
+eq('Lunch: heute Ende 07:00+8h+45', L.days[1].title, 'Florian 07:00-15:45');
+eq('Lunch: heute kein Resize', L.days[1].lunchTarget, null);
+eq('Lunch: ohne Termin Vorgabe 60', A.parseDescription(L.days[3].desc).pause, 60);
+
+// Termin am Mittwoch auf 30 min verkürzt → Pause 30
+let lw2 = L.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw[i].lunch }));
+lw2[2].lunch = 30;
+let L2 = A.computeWeek(lw2, { today: '2026-12-08', mode: 'recalc', state: L.state });
+eq('Lunch: Termin 30 → Pause 30', A.parseDescription(L2.days[2].desc).pause, 30);
+eq('Lunch: Termin 30 → kein Resize', L2.days[2].lunchTarget, null);
+
+// Pause im Formular am Dienstag auf 90 → Termin wird 90
+let lw3 = L2.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw2[i].lunch }));
+lw3[1].desc = lw3[1].desc.replace('Pause: 45 min', 'Pause: 90 min');
+let L3 = A.computeWeek(lw3, { today: '2026-12-08', mode: 'recalc', state: L2.state });
+eq('Lunch: Formular 90 → Termin 90', L3.days[1].lunchTarget, 90);
+eq('Lunch: Formular 90 → Netto 7:15 (Titel 07:00-15:45)', A.fmtHM(L3.days[1].netto), '7:15');
+// Folgelauf mit angepasstem Termin: stabil
+let lw4 = L3.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: i === 1 ? 90 : lw3[i].lunch }));
+let L4 = A.computeWeek(lw4, { today: '2026-12-08', mode: 'recalc', state: L3.state });
+eq('Lunch: stabil', L4.days.map(d => [d.changed, d.lunchTarget]), [[false, null], [false, null], [false, null], [false, null]]);
+// Vortag mit Abgleichstand: Formular-Änderung passt Termin an
+let lw5 = L4.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw4[i].lunch }));
+lw5[0].desc = lw5[0].desc.replace('Pause: 60 min', 'Pause: 70 min');
+let L5 = A.computeWeek(lw5, { today: '2026-12-09', mode: 'recalc', state: L4.state });
+eq('Lunch: Vortag Formular 70 → Termin 70', L5.days[0].lunchTarget, 70);
+
+// Kurzer Tag (Tagessoll < 4 h): Pause 0, Termin bleibt, Folgelauf stabil
+const sw = [0, 1, 2, 3].map(i => ({ date: A.addDays('2026-12-14', i), title: 'Florian 07:00-17:00', desc: TEMPLATE.replace('60 min', '0 min'), lunch: 60 }));
+sw.push({ date: '2026-12-18', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60 });
+let S = A.computeWeek(sw, { today: '2026-12-18', mode: 'start', startMin: T(7, 0), state: null });
+eq('Kurztag: Pause 0', A.parseDescription(S.days[4].desc).pause, 0);
+eq('Kurztag: Termin unverändert', S.days[4].lunchTarget, null);
+let sw2 = S.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: 60 }));
+let S2 = A.computeWeek(sw2, { today: '2026-12-18', mode: 'recalc', state: S.state });
+eq('Kurztag: Folgelauf Pause bleibt 0', A.parseDescription(S2.days[4].desc).pause, 0);
+
 console.log(fails ? `\n${fails} Fehler` : '\nAlle Tests bestanden');
 process.exit(fails ? 1 : 0);

@@ -16,6 +16,10 @@
  *   Abzug: 0 min
  *   Zusatz: 0 min
  *   <freie Notizen>
+ *
+ * Mittagspause: Ein Termin mit Uhrzeit, dessen Titel mit "Mittagspause" beginnt, gibt die
+ * Standardpause des Tages vor (seine Dauer). Wird "Pause:" im Tagestermin geändert, wird
+ * die Dauer des Mittagspausentermins angepasst (Beginn bleibt, Ende verschiebt sich).
  */
 
 var CONFIG = {
@@ -23,7 +27,8 @@ var CONFIG = {
   TZ: 'Europe/Berlin',
   DEFAULT_SOLL: 40 * 60,      // Wochensoll in Minuten
   DAY_MAX: 8 * 60,            // max. Tagessoll
-  LUNCH: 60,                  // Pausenvorgabe
+  LUNCH: 60,                  // Pausenvorgabe ohne Mittagspausentermin
+  LUNCH_TITLE: /^\s*Mittagspause/i,
   LUNCH_MIN_TAGSOLL: 4 * 60,  // ab diesem Tagessoll gibt es Pause
   GRID: [0, 10, 15, 20, 30, 40, 45, 50]
 };
@@ -196,8 +201,29 @@ function resolveSoll(days, state) {
 }
 
 /**
+ * Pause eines Tages zwischen Formular und Mittagspausentermin abgleichen.
+ * descPause: Wert aus "Pause:" (Minuten|null), lunch: Dauer des Mittagspausentermins (Minuten|null)
+ * st: letzter Abgleich {p: geschriebene Pause, l: Termindauer, x: explizit} oder undefined
+ * → {v: Pause|null (null = Vorgabe verwenden), explicit, noSync}
+ *   explicit – Pause wurde vom Nutzer gesetzt (Formular oder Termin), nicht nur Vorgabe
+ *   noSync   – vergangener Tag ohne Abgleichstand: Formular gilt, Termin bleibt unangetastet
+ *   fromDesc – Pause wurde im Formular geändert → Mittagspausentermin nachziehen
+ */
+function pickPause(descPause, lunch, st, isPast) {
+  if (st) {
+    if (descPause !== null && descPause !== st.p) return { v: descPause, explicit: true, fromDesc: true };
+    if (lunch !== null && lunch !== st.l) return { v: lunch, explicit: true };
+    return { v: descPause, explicit: !!st.x };
+  }
+  if (isPast) return { v: descPause, explicit: descPause !== null, noSync: true };
+  if (descPause === null || descPause === CONFIG.LUNCH) return { v: null, explicit: false };
+  return { v: descPause, explicit: true, fromDesc: true };
+}
+
+/**
  * Woche berechnen.
- * days:  [{date, title, desc}] Mo–Fr (nur vorhandene Termine), aufsteigend
+ * days:  [{date, title, desc, lunch}] Mo–Fr (nur vorhandene Termine), aufsteigend
+ *        lunch = Dauer des Mittagspausentermins in Minuten oder null
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state}
  * → {days:[{date, title, desc, changed, info}], state}
  */
@@ -210,9 +236,12 @@ function computeWeek(days, opts) {
     return { date: x.date, soll: x.p.soll, backfill: x.p.backfill };
   }), opts.state);
 
-  var cum = 0, out = [], written = {};
+  var pauseState = (opts.state && opts.state.pauses) || {};
+  var cum = 0, out = [], written = {}, pauses = {};
   for (var i = 0; i < parsed.length; i++) {
     var x = parsed[i], p = x.p, soll = res.soll[i];
+    var lunch = (days[i].lunch === undefined || days[i].lunch === null) ? null : days[i].lunch;
+    var base = lunch !== null ? lunch : CONFIG.LUNCH;
     var abzug = p.abzug || 0, zusatz = p.zusatz || 0;
     var f = { pause: p.pause, netto: null, woche: null, rest: null, soll: soll,
               abzug: abzug, zusatz: zusatz, notes: p.notes };
@@ -220,12 +249,13 @@ function computeWeek(days, opts) {
 
     var isPast = x.date < opts.today;
     var isToday = x.date === opts.today;
+    var pk = pickPause(p.pause, lunch, pauseState[x.date], isPast);
 
     if (isToday && opts.mode === 'start') {
       var start = opts.startMin;
       var tagSoll = Math.max(0, Math.min(CONFIG.DAY_MAX, soll - cum));
-      var defPause = tagSoll >= CONFIG.LUNCH_MIN_TAGSOLL ? CONFIG.LUNCH : 0;
-      var pause = (p.pause === null || p.pause === CONFIG.LUNCH) ? defPause : p.pause;
+      var defPause = tagSoll >= CONFIG.LUNCH_MIN_TAGSOLL ? base : 0;
+      var pause = (pk.explicit && pk.v !== null) ? pk.v : defPause;
       var end = start + tagSoll + pause - zusatz + abzug;
       f.pause = pause;
       f.netto = end - start - pause - abzug + zusatz;
@@ -240,9 +270,10 @@ function computeWeek(days, opts) {
         continue;
       }
       var gross = x.t.end - x.t.start;
+      f.pause = pk.v;
       if (f.pause === null) {
         if (p.legacyNetto !== null) f.pause = Math.max(0, gross - abzug + zusatz - p.legacyNetto);
-        else f.pause = (gross - CONFIG.LUNCH >= CONFIG.LUNCH_MIN_TAGSOLL) ? CONFIG.LUNCH : 0;
+        else f.pause = (gross - base >= CONFIG.LUNCH_MIN_TAGSOLL) ? base : 0;
       }
       f.netto = gross - f.pause - abzug + zusatz;
       cum += f.netto;
@@ -251,17 +282,23 @@ function computeWeek(days, opts) {
       info = 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
     } else {
       // Zukunft: nur Soll nachführen, Ist-Felder leer lassen
-      if (f.pause === null) f.pause = CONFIG.LUNCH;
+      f.pause = pk.v !== null ? pk.v : base;
       info = 'Soll ' + fmtHM(soll);
     }
+
+    // Mittagspausentermin nur nachziehen, wenn die Pause im Formular geändert wurde (nicht bei Pause 0)
+    var lunchTarget = (pk.fromDesc && lunch !== null && f.pause > 0 && f.pause !== lunch) ? f.pause : null;
+    if (lunchTarget !== null) info += ', Mittagspause ' + lunch + ' → ' + lunchTarget + ' min';
+    pauses[x.date] = { p: f.pause, l: lunchTarget !== null ? lunchTarget : lunch, x: pk.explicit };
 
     var desc = renderDescription(f);
     written[x.date] = soll;
     out.push({ date: x.date, title: title, desc: desc,
                changed: title !== x.title || desc !== normalizeDesc(x.desc),
+               lunchTarget: lunchTarget,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
-  return { days: out, state: { written: written, anchors: res.anchors }, sollChanged: res.changed };
+  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses }, sollChanged: res.changed };
 }
 
 function normalizeDesc(desc) {
@@ -319,26 +356,39 @@ function json_(obj) {
 
 function today_(date) { return Utilities.formatDate(date || new Date(), CONFIG.TZ, 'yyyy-MM-dd'); }
 
-function eventForDate_(cal, dateStr) {
+/** Tagestermin (ganztägig "Florian …") und Mittagspausentermin (mit Uhrzeit) eines Tages. */
+function dayEvents_(cal, dateStr) {
   var day = Utilities.parseDate(dateStr + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
-  var evs = cal.getEventsForDay(day).filter(function (ev) {
-    return ev.isAllDayEvent() && ev.getTitle().indexOf(CONFIG.TITLE_PREFIX) === 0;
+  var main = null, lunch = null;
+  cal.getEventsForDay(day).forEach(function (ev) {
+    var t = ev.getTitle();
+    if (ev.isAllDayEvent()) {
+      if (!main && t.indexOf(CONFIG.TITLE_PREFIX) === 0) main = ev;
+    } else if (CONFIG.LUNCH_TITLE.test(t)) {
+      // eigener Termin bevorzugt
+      if (!lunch || (!lunch.isOwnedByMe() && ev.isOwnedByMe())) lunch = ev;
+    }
   });
-  return evs.length ? evs[0] : null;
+  return { main: main, lunch: lunch };
 }
+
+function eventForDate_(cal, dateStr) { return dayEvents_(cal, dateStr).main; }
+
+function durMin_(ev) { return Math.round((ev.getEndTime().getTime() - ev.getStartTime().getTime()) / 60000); }
 
 function loadWeek_(cal, monday) {
   var list = [];
   for (var i = 0; i < 5; i++) {
-    var ds = addDays(monday, i), ev = eventForDate_(cal, ds);
-    if (ev) list.push({ date: ds, title: ev.getTitle(), desc: ev.getDescription(), ev: ev });
+    var ds = addDays(monday, i), d = dayEvents_(cal, ds), ev = d.main;
+    if (ev) list.push({ date: ds, title: ev.getTitle(), desc: ev.getDescription(), ev: ev,
+                        lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null });
   }
   return list;
 }
 
 function loadState_(monday) {
   var raw = PropertiesService.getScriptProperties().getProperty('week_' + monday);
-  return raw ? JSON.parse(raw) : { written: {}, anchors: {} };
+  return raw ? JSON.parse(raw) : { written: {}, anchors: {}, pauses: {} };
 }
 
 function saveState_(monday, state) {
@@ -356,8 +406,12 @@ function processWeek_(cal, monday, today, mode, startMin) {
       if (r.title !== week[i].title) ev.setTitle(r.title);
       ev.setDescription(r.desc);
     }
+    if (r.lunchTarget !== null && week[i].lunchEv) {
+      var ls = week[i].lunchEv.getStartTime();
+      week[i].lunchEv.setTime(ls, new Date(ls.getTime() + r.lunchTarget * 60000));
+    }
     summary.push({ date: r.date, title: r.title, netto: fmtHM(r.netto), woche: fmtHM(r.woche),
-                   soll: fmtHM(r.soll), rest: fmtHM(r.rest), changed: r.changed, info: r.info });
+                   soll: fmtHM(r.soll), rest: fmtHM(r.rest), changed: r.changed, lunch: r.lunchTarget, info: r.info });
   }
   saveState_(monday, result.state);
   return summary;
@@ -414,11 +468,11 @@ function testRun() {
   [428, 447, 472].forEach(function (m) { Logger.log(fmtClock(m) + ' → ' + fmtClock(roundDownGrid(m))); });
   var cal = CalendarApp.getDefaultCalendar(), today = today_(), monday = mondayOf(today);
   var res = computeWeek(loadWeek_(cal, monday), { today: today, mode: 'recalc', state: loadState_(monday) });
-  res.days.forEach(function (d) { Logger.log(d.date + ' | ' + d.title + ' | ' + d.info + (d.changed ? ' | würde geändert' : '')); });
+  res.days.forEach(function (d) { Logger.log(d.date + ' | ' + d.title + ' | ' + d.info + (d.changed || d.lunchTarget !== null ? ' | würde geändert' : '')); });
 }
 
 if (typeof module !== 'undefined') {
   module.exports = { CONFIG: CONFIG, fmtHM: fmtHM, fmtClock: fmtClock, parseDur: parseDur, roundDownGrid: roundDownGrid,
     parseTitle: parseTitle, parseDescription: parseDescription, renderDescription: renderDescription,
-    resolveSoll: resolveSoll, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
+    resolveSoll: resolveSoll, pickPause: pickPause, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
 }
