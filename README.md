@@ -8,7 +8,8 @@ Setzt beim ersten PC-Start des Tages die Startzeit im eigenen Zeiterfassungsterm
 | `apps-script/Code.gs`, `appsscript.json` | Google Apps Script, je Person eine Kopie | Rechnet und schreibt in den eigenen Kalender |
 | `Install-AutoTiming.cmd` / `.ps1` | PC | Assistent: Verbindung, Arbeitszeitmodell, geplante Aufgabe |
 | `Start-AutoTiming.ps1` | PC | Meldet den ersten PC-Start des Tages |
-| `Update-AutoTiming.ps1` | PC | Woche manuell neu berechnen |
+| `Update-AutoTiming.ps1` | PC | Woche neu berechnen (manuell oder mit `-Geplant` durch die Aufgabenplanung) |
+| `Einrichten-Aktualisierung.bat` / `.ps1` | PC | Geplante Aufgabe für die tägliche Neuberechnung zu festen Uhrzeiten |
 | `AutoTiming.Common.ps1` | PC | Gemeinsame Funktionen |
 | `config.example.json` | Verteilordner | Organisationsvorlage mit Standardwerten für den Assistenten |
 | `apps-script/test.js` | Entwicklung | Test der Rechenlogik: `node apps-script/test.js` |
@@ -43,6 +44,8 @@ Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log).
 Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellungen und legt erst dann die geplante Aufgabe an (Anmeldung, Entsperren, Aufwachen). Bei Fehlern wird nichts gespeichert.
 
 **Pause künftiger Tage abgleichen:** `Abgleich-Mittagspause.bat` doppelklicken (liegt auch in `%LOCALAPPDATA%\AutoTiming`). Abfrage der Quelle der Wahrheit (1 = Mittagspausentermin überschreibt `Pause:`, 2 = `Pause:` im Tagestermin passt den Mittagspausentermin an, 3 = neuere Änderung gilt) und der Wochenzahl ab der laufenden Woche. Danach folgt eine Vorschau; geschrieben wird erst nach `j`. Nur Tage ab morgen, die bereits einen Tagestermin haben, werden angepasst. Ohne Abfrage: `Abgleich-Mittagspause.ps1 -Quelle Mittagspause -Wochen 8 -Ja`.
+
+**Kalender automatisch aktualisieren:** `Einrichten-Aktualisierung.bat` doppelklicken (liegt auch in `%LOCALAPPDATA%\AutoTiming`). Abfrage der Uhrzeiten im Format `hh:mm,hh:mm`, z. B. `09:00,13:00,17:00`. Die Aufgabe `AutoTiming-Aktualisierung` berechnet dann täglich zu diesen Zeiten die laufende Woche neu (Netto, Woche, Rest); verpasste Zeitpunkte werden nach dem Einschalten nachgeholt. Erneut starten ändert die Uhrzeiten, `-` entfernt die Aufgabe. Ohne Abfrage: `Einrichten-Aktualisierung.ps1 -Zeiten "09:00,17:00"` bzw. `-Entfernen`. Ergebnisse stehen im Log mit `[Aktualisierung]`.
 
 **Einstellungen ändern:** Assistent erneut starten (`%LOCALAPPDATA%\AutoTiming\Install-AutoTiming.ps1` oder wieder das `.cmd`). Bisherige Werte sind vorbelegt. Alternativ `config.json` dort direkt bearbeiten; sie wird bei jedem Aufruf mitgeschickt. Änderungen gelten ab der laufenden Woche.
 

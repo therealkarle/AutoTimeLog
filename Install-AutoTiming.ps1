@@ -146,7 +146,8 @@ $res.settings | Format-List | Out-String | Write-Host
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 if ((Resolve-Path $PSScriptRoot).Path -ne (Resolve-Path $installDir).Path) {
     foreach ($f in 'AutoTiming.Common.ps1', 'Start-AutoTiming.ps1', 'Update-AutoTiming.ps1', 'Install-AutoTiming.ps1',
-                   'Abgleich-Mittagspause.ps1', 'Abgleich-Mittagspause.bat') {
+                   'Abgleich-Mittagspause.ps1', 'Abgleich-Mittagspause.bat',
+                   'Einrichten-Aktualisierung.ps1', 'Einrichten-Aktualisierung.bat') {
         Copy-Item (Join-Path $PSScriptRoot $f) $installDir -Force
     }
     Get-ChildItem $installDir -Filter *.ps1 | Unblock-File
