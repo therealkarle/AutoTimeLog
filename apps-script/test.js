@@ -159,6 +159,15 @@ eq('Rundung als Schritt 15', A.normalizeSettings({ Name: 'A', Rundung: 15 }).cfg
 eq('Rundung als Liste ohne 0', A.normalizeSettings({ Name: 'A', Rundung: '30' }).cfg.GRID, [0, 30]);
 eq('Mittagspausentermin aus', A.normalizeSettings({ Name: 'A', Mittagspausentermin: '' }).cfg.LUNCH_TITLE, null);
 eq('Mittagspausentermin mit Sonderzeichen', A.normalizeSettings({ Name: 'A', Mittagspausentermin: 'Lunch (Team)' }).cfg.LUNCH_TITLE.test('Lunch (Team) Kantine'), true);
+const lre = (s, t) => { const c = A.normalizeSettings(Object.assign({ Name: 'A' }, s)).cfg.LUNCH_TITLE; return !!c && c.test(t); };
+eq('Mittagspause Standard: irgendwo im Titel', lre({}, 'Lange Mittagspause mit Lauf'), true);
+eq('Mittagspause Standard: Titelanfang', lre({}, 'Mittagspause'), true);
+eq('Mittagspause Standard: kein Treffer im Wortinneren', lre({}, 'Nachmittagspause'), false);
+eq('Mittagspause anfang: mitten im Titel nein', lre({ MittagspauseImTitel: 'anfang' }, 'Lange Mittagspause mit Lauf'), false);
+eq('Mittagspause anfang: Titelanfang ja', lre({ MittagspauseImTitel: 'Anfang' }, '  mittagspause lang'), true);
+eq('Mittagspause eigener Titel irgendwo', lre({ Mittagspausentermin: 'Lunch (Team)' }, 'Langer Lunch (Team)'), true);
+eq('MittagspauseImTitel ungültig', A.normalizeSettings({ Name: 'A', MittagspauseImTitel: 'mitte' }).errors.length, 1);
+eq('Beschreibung Mittagspause', (A.applySettings({ Name: 'A' }), A.describeConfig().mittagspausentermin), 'Mittagspause (irgendwo im Titel)');
 eq('TermineAnlegen "nein"', A.normalizeSettings({ Name: 'A', TermineAnlegen: 'nein' }).cfg.AUTO_CREATE, false);
 
 // ---------- Teilzeit: Mo–Mi 8 h, Do 4 h (halbtags), Fr frei, Pause 30 ab 6 h ----------

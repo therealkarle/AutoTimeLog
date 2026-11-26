@@ -18,7 +18,8 @@
  *   Zusatz: 0 min
  *   <freie Notizen>
  *
- * Mittagspause: Ein Termin mit Uhrzeit, dessen Titel mit "Mittagspause" beginnt, gibt die
+ * Mittagspause: Ein Termin mit Uhrzeit, dessen Titel "Mittagspause" enthält (Einstellung
+ * MittagspauseImTitel: "irgendwo" als Wortanfang, "anfang" nur am Titelanfang), gibt die
  * Standardpause des Tages vor (seine Dauer). Wird "Pause:" im Tagestermin geändert, wird
  * die Dauer des Mittagspausentermins angepasst (Beginn bleibt, Ende verschiebt sich).
  */
@@ -34,7 +35,9 @@ var DEFAULTS = {
   PLAN: [480, 480, 480, 480, 480, 0, 0],   // Tagessoll Mo..So in Minuten (0 = kein Arbeitstag)
   WEEK_SOLL: null,                         // Wochensoll in Minuten, null = Summe von PLAN
   LUNCH: 60,                               // Pausenvorgabe ohne Mittagspausentermin
-  LUNCH_TITLE: /^\s*Mittagspause/i,        // null = Mittagspausentermin nicht auswerten
+  LUNCH_NAME: 'Mittagspause',              // Titel des Mittagspausentermins, '' = nicht auswerten
+  LUNCH_ANYWHERE: true,                    // true = irgendwo im Titel, false = nur am Titelanfang
+  LUNCH_TITLE: lunchRe_('Mittagspause', true), // daraus gebildet, null = aus
   LUNCH_MIN_TAGSOLL: 6 * 60,               // ab diesem Tagessoll gibt es Pause (vgl. § 4 ArbZG)
   GRID: [0, 10, 15, 20, 30, 40, 45, 50],   // erlaubte Minuten beim Abrunden der Startzeit
   AUTO_CREATE: true                        // fehlenden Tagestermin an Arbeitstagen anlegen
@@ -59,10 +62,17 @@ function dowIdx(dateStr) { return (new Date(dateStr + 'T12:00:00Z').getUTCDay() 
 
 function escapeRe_(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
+/** Muster für den Mittagspausentermin: nur am Titelanfang oder irgendwo als Wortanfang. */
+function lunchRe_(name, anywhere) {
+  if (!name) return null;
+  var pre = anywhere ? '(?:^|[^0-9A-Za-zÄÖÜäöüß])' : '^\\s*';
+  return new RegExp(pre + escapeRe_(name), 'i');
+}
+
 /**
  * Einstellungen aus der config.json prüfen und in CONFIG-Felder übersetzen.
  *   {Name, Arbeitstage:{Mo:"8:00",…,So:0}, Wochensoll, Pause, PauseAbTagessoll,
- *    Mittagspausentermin, Rundung, TermineAnlegen, Zeitzone}
+ *    Mittagspausentermin, MittagspauseImTitel, Rundung, TermineAnlegen, Zeitzone}
  * → {cfg:{…}, errors:[…]}
  */
 function normalizeSettings(s) {
@@ -95,10 +105,15 @@ function normalizeSettings(s) {
     cfg.LUNCH_MIN_TAGSOLL = parseDur(String(s.PauseAbTagessoll), 'h');
     if (cfg.LUNCH_MIN_TAGSOLL === null || cfg.LUNCH_MIN_TAGSOLL < 0) errors.push('PauseAbTagessoll ungültig: ' + s.PauseAbTagessoll);
   }
-  if (s.Mittagspausentermin !== undefined) {
-    var lt = String(s.Mittagspausentermin || '').trim();
-    cfg.LUNCH_TITLE = lt ? new RegExp('^\\s*' + escapeRe_(lt), 'i') : null;
+  cfg.LUNCH_NAME = s.Mittagspausentermin !== undefined ? String(s.Mittagspausentermin || '').trim() : DEFAULTS.LUNCH_NAME;
+  cfg.LUNCH_ANYWHERE = DEFAULTS.LUNCH_ANYWHERE;
+  if (s.MittagspauseImTitel !== undefined && s.MittagspauseImTitel !== null && s.MittagspauseImTitel !== '') {
+    var pos = String(s.MittagspauseImTitel).trim();
+    if (/^(irgendwo|überall|ueberall)$/i.test(pos)) cfg.LUNCH_ANYWHERE = true;
+    else if (/^(anfang|titelanfang|beginn)$/i.test(pos)) cfg.LUNCH_ANYWHERE = false;
+    else errors.push('MittagspauseImTitel ungültig (irgendwo oder anfang): ' + pos);
   }
+  cfg.LUNCH_TITLE = lunchRe_(cfg.LUNCH_NAME, cfg.LUNCH_ANYWHERE);
   if (s.Rundung !== undefined && s.Rundung !== null && s.Rundung !== '') {
     var g = s.Rundung, grid = null;
     if (typeof g === 'number' || /^\s*\d+\s*$/.test(String(g))) {
@@ -136,7 +151,7 @@ function describeConfig() {
     tage: WEEKDAYS.map(function (d, i) { return d + ' ' + (CONFIG.PLAN[i] ? fmtHM(CONFIG.PLAN[i]) : 'frei'); }).join(', '),
     wochensoll: fmtHM(defaultWeekSoll()),
     pause: CONFIG.LUNCH + ' min ab ' + fmtHM(CONFIG.LUNCH_MIN_TAGSOLL) + ' h Tagessoll',
-    mittagspausentermin: CONFIG.LUNCH_TITLE ? CONFIG.LUNCH_TITLE.source.replace(/^\^\\s\*/, '').replace(/\\(.)/g, '$1') : 'aus',
+    mittagspausentermin: CONFIG.LUNCH_TITLE ? CONFIG.LUNCH_NAME + (CONFIG.LUNCH_ANYWHERE ? ' (irgendwo im Titel)' : ' (am Titelanfang)') : 'aus',
     rundung: CONFIG.GRID.join(','),
     termineAnlegen: CONFIG.AUTO_CREATE,
     zeitzone: CONFIG.TZ

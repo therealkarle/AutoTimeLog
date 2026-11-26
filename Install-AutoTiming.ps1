@@ -78,6 +78,7 @@ $s = [ordered]@{
     Pause               = Get-AtDefault 'Einstellungen.Pause' 60
     PauseAbTagessoll    = Get-AtDefault 'Einstellungen.PauseAbTagessoll' '6:00'
     Mittagspausentermin = Get-AtDefault 'Einstellungen.Mittagspausentermin' 'Mittagspause'
+    MittagspauseImTitel = Get-AtDefault 'Einstellungen.MittagspauseImTitel' 'irgendwo'
     Rundung             = Get-AtDefault 'Einstellungen.Rundung' '0,10,15,20,30,40,45,50'
     TermineAnlegen      = [bool](Get-AtDefault 'Einstellungen.TermineAnlegen' $true)
 }
@@ -117,6 +118,7 @@ if (-not $Unattended) {
     $s.PauseAbTagessoll = Read-AtValue 'Pause erst ab Tagessoll von (Stunden)' $s.PauseAbTagessoll $hourPattern 'Beispiel: 6:00'
     $s.Mittagspausentermin = Read-AtValue 'Titel des Mittagspausentermins im Kalender ("-" = nicht verwenden)' $s.Mittagspausentermin
     if ($s.Mittagspausentermin -eq '-') { $s.Mittagspausentermin = '' }
+    else { $s.MittagspauseImTitel = Read-AtValue 'Mittagspausentermin erkennen: irgendwo im Titel oder nur am Titelanfang? (irgendwo/anfang)' $s.MittagspauseImTitel '^(irgendwo|anfang)$' 'irgendwo oder anfang' }
     $s.Rundung = Read-AtValue 'Startzeit abrunden auf Minuten (Liste oder Schritt, z. B. 15)' $s.Rundung '^\d{1,2}([,; ]+\d{1,2})*$' 'Beispiel: 0,15,30,45 oder 15'
     $ja = Read-AtValue 'Tagestermin an Arbeitstagen automatisch anlegen? (j/n)' $(if ($s.TermineAnlegen) { 'j' } else { 'n' }) '^[jJnN]'
     $s.TermineAnlegen = $ja -match '^[jJ]'

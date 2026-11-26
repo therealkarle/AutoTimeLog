@@ -35,7 +35,8 @@ Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log).
 | Wochensoll | leer | Standard = Summe der Tage; abweichend z. B. `38,5` |
 | Standardpause | `30` | Pause in Minuten, wenn kein Mittagspausentermin existiert |
 | Pause ab Tagessoll | `6:00` | Kürzere Tage ohne Pause (Halbtage) |
-| Mittagspausentermin | `Mittagspause` | Titelanfang des Kalendertermins, dessen Dauer die Pause vorgibt; `-` = aus |
+| Mittagspausentermin | `Mittagspause` | Titel des Kalendertermins, dessen Dauer die Pause vorgibt; `-` = aus |
+| Mittagspause im Titel | `irgendwo` | `irgendwo` = Wort steht irgendwo im Titel (z. B. „Lange Mittagspause mit Lauf“), `anfang` = Titel muss damit beginnen |
 | Rundung | `0,15,30,45` oder `15` | Startzeit wird auf diese Minuten abgerundet |
 | Tagestermin anlegen | `j` | Fehlt an einem Arbeitstag der Termin, wird er angelegt; keine Serie nötig |
 

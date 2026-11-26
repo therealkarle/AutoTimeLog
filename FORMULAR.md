@@ -36,7 +36,7 @@ Freitext-Notizen ab hier
 | Zeilen nach `Zusatz` | Nutzer | Notizen, bleiben immer erhalten |
 
 ## Mittagspausentermin
-- Termin mit Uhrzeit, Titel beginnt mit dem *Mittagspausentermin* (Standard `Mittagspause`) (z. B. Serie 12:00–13:00). Wird für jeden Tag einzeln gelesen, abweichende Tage (z. B. Dienstag 12:30–13:50) zählen also automatisch.
+- Termin mit Uhrzeit, dessen Titel den *Mittagspausentermin* (Standard `Mittagspause`) enthält, z. B. Serie 12:00–13:00 oder „Lange Mittagspause mit Lauf“. Mit *Mittagspause im Titel* = `anfang` muss der Titel damit beginnen. Wird für jeden Tag einzeln gelesen, abweichende Tage (z. B. Dienstag 12:30–13:50) zählen also automatisch.
 - Seine Dauer ist die Standardpause des Tages. Termin verlängern oder kürzen → `Pause` übernimmt die neue Dauer beim nächsten Lauf.
 - `Pause` im Tagestermin ändern → das Ende des Mittagspausentermins wird angepasst (Beginn bleibt). Bei `Pause: 0` bleibt der Termin unverändert.
 - Tage vor Einführung dieser Regel (vergangene Tage ohne Abgleichstand) werden nicht rückwirkend geändert.
