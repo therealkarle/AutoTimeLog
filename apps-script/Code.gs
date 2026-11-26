@@ -22,6 +22,7 @@
  * MittagspauseImTitel: "irgendwo" als Wortanfang, "anfang" nur am Titelanfang), gibt die
  * Standardpause des Tages vor (seine Dauer). Wird "Pause:" im Tagestermin geändert, wird
  * die Dauer des Mittagspausentermins angepasst (Beginn bleibt, Ende verschiebt sich).
+ * Wurden seit dem letzten Lauf beide geändert, gilt die neuere Änderung (getLastUpdated).
  */
 
 /**
@@ -329,15 +330,19 @@ function resolveSoll(days, state) {
  * Pause eines Tages zwischen Formular und Mittagspausentermin abgleichen.
  * descPause: Wert aus "Pause:" (Minuten|null), lunch: Dauer des Mittagspausentermins (Minuten|null)
  * st: letzter Abgleich {p: geschriebene Pause, l: Termindauer, x: explizit} oder undefined
+ * lunchNewer: true, wenn der Mittagspausentermin nach dem Tagestermin geändert wurde
+ *   (entscheidet, falls seit dem letzten Lauf beide geändert wurden: die neuere Änderung gilt)
  * → {v: Pause|null (null = Vorgabe verwenden), explicit, noSync}
  *   explicit – Pause wurde vom Nutzer gesetzt (Formular oder Termin), nicht nur Vorgabe
  *   noSync   – vergangener Tag ohne Abgleichstand: Formular gilt, Termin bleibt unangetastet
  *   fromDesc – Pause wurde im Formular geändert → Mittagspausentermin nachziehen
  */
-function pickPause(descPause, lunch, st, isPast) {
+function pickPause(descPause, lunch, st, isPast, lunchNewer) {
   if (st) {
-    if (descPause !== null && descPause !== st.p) return { v: descPause, explicit: true, fromDesc: true };
-    if (lunch !== null && lunch !== st.l) return { v: lunch, explicit: true };
+    var descChanged = descPause !== null && descPause !== st.p;
+    var lunchChanged = lunch !== null && lunch !== st.l;
+    if (lunchChanged && (!descChanged || lunchNewer)) return { v: lunch, explicit: true };
+    if (descChanged) return { v: descPause, explicit: true, fromDesc: true };
     return { v: descPause, explicit: !!st.x };
   }
   if (isPast) return { v: descPause, explicit: descPause !== null, noSync: true };
@@ -347,8 +352,9 @@ function pickPause(descPause, lunch, st, isPast) {
 
 /**
  * Woche berechnen.
- * days:  [{date, title, desc, lunch}] Mo–So (nur vorhandene Termine), aufsteigend
+ * days:  [{date, title, desc, lunch, updated, lunchUpdated}] Mo–So (nur vorhandene Termine), aufsteigend
  *        lunch = Dauer des Mittagspausentermins in Minuten oder null
+ *        updated/lunchUpdated = letzte Änderung von Tages- bzw. Mittagspausentermin (ms, optional)
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state}
  * → {days:[{date, title, desc, changed, info}], state}
  */
@@ -374,7 +380,8 @@ function computeWeek(days, opts) {
 
     var isPast = x.date < opts.today;
     var isToday = x.date === opts.today;
-    var pk = pickPause(p.pause, lunch, pauseState[x.date], isPast);
+    var lunchNewer = !!(days[i].lunchUpdated && days[i].updated && days[i].lunchUpdated > days[i].updated);
+    var pk = pickPause(p.pause, lunch, pauseState[x.date], isPast, lunchNewer);
 
     if (isToday && opts.mode === 'start') {
       var start = opts.startMin;
@@ -538,7 +545,9 @@ function loadWeek_(cal, monday) {
   for (var i = 0; i < 7; i++) {
     var ds = addDays(monday, i), d = dayEvents_(cal, ds), ev = d.main;
     if (ev) list.push({ date: ds, title: ev.getTitle(), desc: ev.getDescription(), ev: ev,
-                        lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null });
+                        updated: ev.getLastUpdated().getTime(),
+                        lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null,
+                        lunchUpdated: d.lunch ? d.lunch.getLastUpdated().getTime() : null });
   }
   return list;
 }

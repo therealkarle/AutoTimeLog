@@ -141,6 +141,22 @@ lw5[0].desc = lw5[0].desc.replace('Pause: 60 min', 'Pause: 70 min');
 let L5 = A.computeWeek(lw5, { today: '2026-12-09', mode: 'recalc', state: L4.state });
 eq('Lunch: Vortag Formular 70 → Termin 70', L5.days[0].lunchTarget, 70);
 
+// Beide seit dem letzten Lauf geändert → die neuere Änderung gilt (Mittwoch: Pause 60, Termin 30)
+const both = (lunchTs, descTs) => {
+  const w = L4.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw4[i].lunch }));
+  w[2].desc = w[2].desc.replace(/Pause: \d+ min/, 'Pause: 75 min');
+  w[2].lunch = 100; w[2].updated = descTs; w[2].lunchUpdated = lunchTs;
+  return A.computeWeek(w, { today: '2026-12-08', mode: 'recalc', state: L4.state }).days[2];
+};
+let B = both(2000, 1000);
+eq('Beide geändert, Termin neuer → Pause 100', A.parseDescription(B.desc).pause, 100);
+eq('Beide geändert, Termin neuer → kein Resize', B.lunchTarget, null);
+B = both(1000, 2000);
+eq('Beide geändert, Formular neuer → Pause 75', A.parseDescription(B.desc).pause, 75);
+eq('Beide geändert, Formular neuer → Termin 75', B.lunchTarget, 75);
+B = both(null, null);
+eq('Beide geändert, ohne Zeitstempel → Formular gilt', A.parseDescription(B.desc).pause, 75);
+
 // Kurzer Tag (Tagessoll < 4 h): Pause 0, Termin bleibt, Folgelauf stabil
 const sw = [0, 1, 2, 3].map(i => ({ date: A.addDays('2026-12-14', i), title: 'Florian 07:00-17:00', desc: TEMPLATE.replace('60 min', '0 min'), lunch: 60 }));
 sw.push({ date: '2026-12-18', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60 });
