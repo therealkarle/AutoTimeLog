@@ -18,7 +18,7 @@ Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log).
 ## Einrichtung pro Person (ca. 10 min)
 
 ### 1. Apps Script anlegen
-1. [script.google.com](https://script.google.com) → **Neues Projekt**, Name `AutoTiming`.
+1. [script.google.com](https://script.google.com) → **Neues Projekt**, Name `AutoTimeLog`.
 2. Inhalt von `apps-script/Code.gs` in `Code.gs` einfügen.
 3. Projekteinstellungen → „Manifestdatei appsscript.json im Editor anzeigen“ aktivieren, Inhalt von `apps-script/appsscript.json` einfügen.
 4. Funktion `einrichten` auswählen → **Ausführen** → Kalenderzugriff erlauben. Das Protokoll zeigt Konto, Kalender und **Token**.
@@ -43,11 +43,6 @@ Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellu
 
 **Einstellungen ändern:** Assistent erneut starten (`%LOCALAPPDATA%\AutoTiming\Install-AutoTiming.ps1` oder wieder das `.cmd`). Bisherige Werte sind vorbelegt. Alternativ `config.json` dort direkt bearbeiten; sie wird bei jedem Aufruf mitgeschickt. Änderungen gelten ab der laufenden Woche.
 
-## Verteilung in der Organisation
-- Ordner mit allen Dateien außer `config.json` und `.clasp.json` bereitstellen (Netzlaufwerk, Drive, ZIP).
-- **Organisationsstandard** in `config.example.json` unter `Einstellungen` pflegen (z. B. Pause, Rundung). Der Assistent übernimmt sie als Vorbelegung. Eine andere Vorlage: `Install-AutoTiming.ps1 -Vorlage \\server\autotiming\team-x.json`.
-- Verteilte Einrichtung ohne Rückfragen, wenn eine ausgefüllte `config.json` neben dem Skript liegt: `Install-AutoTiming.ps1 -Unattended`.
-- Code-Update: neuen `Code.gs` in das eigene Projekt einfügen, dann **Bereitstellungen verwalten → Bearbeiten → Neue Version**. URL und Token bleiben gleich.
 
 ## Voraussetzungen und Grenzen
 - Windows mit PowerShell 5.1 (Standard), Google-Konto mit Kalender.
