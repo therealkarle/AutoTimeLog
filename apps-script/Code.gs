@@ -48,7 +48,8 @@ var DEFAULTS = {
   LUNCH_MIN_TAGSOLL: 6 * 60,               // ab diesem Tagessoll gibt es Pause (vgl. § 4 ArbZG)
   GRID: [0, 10, 15, 20, 30, 40, 45, 50],   // erlaubte Minuten beim Abrunden der Startzeit
   AUTO_CREATE: true,                       // fehlenden Tagestermin an Arbeitstagen anlegen
-  END_AFTER_EVENTS: true                   // berechnetes Ende nie vor dem Ende des letzten Termins des Tages
+  END_AFTER_EVENTS: true,                  // berechnetes Ende nie vor dem Ende des letzten Termins des Tages
+  EVENTS_UNTIL: 18 * 60                    // Termine, die später enden, zählen dabei nicht (null = alle)
 };
 
 var CONFIG = {};
@@ -142,6 +143,14 @@ function normalizeSettings(s) {
   if (s.EndeNachTerminen !== undefined && s.EndeNachTerminen !== null) {
     cfg.END_AFTER_EVENTS = s.EndeNachTerminen === true || /^(ja|j|true|1)$/i.test(String(s.EndeNachTerminen));
   }
+  if (s.TermineBis !== undefined && s.TermineBis !== null) {
+    var tb = String(s.TermineBis).trim();
+    if (tb === '' || tb === '-') cfg.EVENTS_UNTIL = null;
+    else {
+      cfg.EVENTS_UNTIL = parseDur(tb, 'h');
+      if (cfg.EVENTS_UNTIL === null || cfg.EVENTS_UNTIL < 0 || cfg.EVENTS_UNTIL > 24 * 60) errors.push('TermineBis ungültig: ' + s.TermineBis);
+    }
+  }
   if (s.Zeitzone) cfg.TZ = String(s.Zeitzone);
   return { cfg: cfg, errors: errors };
 }
@@ -165,7 +174,7 @@ function describeConfig() {
     mittagspausentermin: CONFIG.LUNCH_TITLE ? CONFIG.LUNCH_NAME + (CONFIG.LUNCH_ANYWHERE ? ' (irgendwo im Titel)' : ' (am Titelanfang)') : 'aus',
     rundung: CONFIG.GRID.join(','),
     termineAnlegen: CONFIG.AUTO_CREATE,
-    endeNachTerminen: CONFIG.END_AFTER_EVENTS,
+    endeNachTerminen: CONFIG.END_AFTER_EVENTS ? 'ja, Termine mit Ende bis ' + (CONFIG.EVENTS_UNTIL === null ? '24:00' : fmtClock(CONFIG.EVENTS_UNTIL)) : 'nein',
     zeitzone: CONFIG.TZ
   };
 }
@@ -664,18 +673,27 @@ function dayEvents_(cal, dateStr) {
       // eigener Termin bevorzugt
       if (!lunch || (!lunch.isOwnedByMe() && ev.isOwnedByMe())) lunch = ev;
     } else {
-      // Ende des letzten Termins: abgesagte und über Mitternacht laufende Termine zählen nicht
-      var declined = false;
+      var declined = false, type = 'DEFAULT';
       try { declined = ev.getMyStatus() === CalendarApp.GuestStatus.NO; } catch (e) {}
+      try { type = String(ev.getEventType()); } catch (e2) {}
       var endEv = ev.getEndTime();
-      if (!declined && Utilities.formatDate(endEv, CONFIG.TZ, 'yyyy-MM-dd') === dateStr) {
-        var hm = Utilities.formatDate(endEv, CONFIG.TZ, 'HH:mm').split(':');
-        var em = parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10);
-        if (lastEnd === null || em > lastEnd) lastEnd = em;
-      }
+      var sameDay = Utilities.formatDate(endEv, CONFIG.TZ, 'yyyy-MM-dd') === dateStr;
+      var hm = Utilities.formatDate(endEv, CONFIG.TZ, 'HH:mm').split(':');
+      var em = parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10);
+      if (countsAsLastEvent(type, declined, sameDay, em) && (lastEnd === null || em > lastEnd)) lastEnd = em;
     }
   });
   return { main: main, lunch: lunch, lastEnd: lastEnd };
+}
+
+/**
+ * Zählt ein Termin für "Ende nicht vor dem letzten Termin"? Nicht: Abwesenheiten und Arbeitsort-Einträge,
+ * abgesagte Termine, Termine über Mitternacht und Termine, die nach TermineBis (Standard 18:00) enden.
+ */
+function countsAsLastEvent(type, declined, sameDay, endMin) {
+  if (declined || !sameDay) return false;
+  if (/OUT_OF_OFFICE|WORKING_LOCATION/i.test(String(type || ''))) return false;
+  return CONFIG.EVENTS_UNTIL === null || endMin <= CONFIG.EVENTS_UNTIL;
 }
 
 /** Titel der Serie, zu der der Tagestermin gehört, sonst null. */
@@ -840,5 +858,5 @@ if (typeof module !== 'undefined') {
   module.exports = { CONFIG: CONFIG, applySettings: applySettings, normalizeSettings: normalizeSettings,
     describeConfig: describeConfig, defaultWeekSoll: defaultWeekSoll, fmtHM: fmtHM, fmtClock: fmtClock, parseDur: parseDur, roundDownGrid: roundDownGrid,
     parseTitle: parseTitle, parseDescription: parseDescription, renderDescription: renderDescription,
-    resolveSoll: resolveSoll, pickPause: pickPause, forcePause: forcePause_, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
+    resolveSoll: resolveSoll, countsAsLastEvent: countsAsLastEvent, pickPause: pickPause, forcePause: forcePause_, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
 }

@@ -262,6 +262,21 @@ P = A.computeWeek([
 eq('Unterzeit: Fr 12:00 h', A.fmtHM(P.days[4].netto), '12:00');
 eq('Titel ohne Ende', A.parseTitle('Florian 7:00 -'), { start: 420, end: null });
 
+// Filter für den letzten Termin
+eq('Letzter Termin: normaler Termin 15:50', A.countsAsLastEvent('DEFAULT', false, true, T(15, 50)), true);
+eq('Letzter Termin: Abwesenheit zählt nicht', A.countsAsLastEvent('OUT_OF_OFFICE', false, true, T(17, 0)), false);
+eq('Letzter Termin: Arbeitsort zählt nicht', A.countsAsLastEvent('WORKING_LOCATION', false, true, T(17, 0)), false);
+eq('Letzter Termin: abgesagt zählt nicht', A.countsAsLastEvent('DEFAULT', true, true, T(15, 0)), false);
+eq('Letzter Termin: Ende 18:00 zählt', A.countsAsLastEvent('DEFAULT', false, true, T(18, 0)), true);
+eq('Letzter Termin: Ende 18:30 zählt nicht', A.countsAsLastEvent('DEFAULT', false, true, T(18, 30)), false);
+eq('Letzter Termin: über Mitternacht zählt nicht', A.countsAsLastEvent('DEFAULT', false, false, T(1, 0)), false);
+A.applySettings(Object.assign({}, FLORIAN, { TermineBis: '20:00' }));
+eq('TermineBis 20:00', A.countsAsLastEvent('DEFAULT', false, true, T(19, 30)), true);
+A.applySettings(Object.assign({}, FLORIAN, { TermineBis: '-' }));
+eq('TermineBis aus', A.countsAsLastEvent('DEFAULT', false, true, T(23, 0)), true);
+eq('TermineBis ungültig', A.normalizeSettings(Object.assign({}, FLORIAN, { TermineBis: 'abends' })).errors.length, 1);
+A.applySettings(FLORIAN);
+
 // ---------- Einstellungen: Validierung ----------
 const n = A.normalizeSettings({ Arbeitstage: { Mo: 'acht' }, Pause: 'x', Rundung: '0,75' });
 eq('Validierung: 5 Fehler (Name, Mo, kein Arbeitstag, Pause, Rundung)', n.errors.length, 5);

@@ -82,6 +82,7 @@ $s = [ordered]@{
     Rundung             = Get-AtDefault 'Einstellungen.Rundung' '0,10,15,20,30,40,45,50'
     TermineAnlegen      = [bool](Get-AtDefault 'Einstellungen.TermineAnlegen' $true)
     EndeNachTerminen    = [bool](Get-AtDefault 'Einstellungen.EndeNachTerminen' $true)
+    TermineBis          = [string](Get-AtDefault 'Einstellungen.TermineBis' '18:00')
 }
 $stdHours = @{ Mo = '8:00'; Di = '8:00'; Mi = '8:00'; Do = '8:00'; Fr = '8:00'; Sa = '0'; So = '0' }
 foreach ($d in $days) { $s.Arbeitstage[$d] = [string](Get-AtDefault "Einstellungen.Arbeitstage.$d" $stdHours[$d]) }
@@ -125,6 +126,9 @@ if (-not $Unattended) {
     $s.TermineAnlegen = $ja -match '^[jJ]'
     $ja = Read-AtValue 'Ende nie vor dem Ende des letzten Kalendertermins des Tages? (j/n)' $(if ($s.EndeNachTerminen) { 'j' } else { 'n' }) '^[jJnN]'
     $s.EndeNachTerminen = $ja -match '^[jJ]'
+    if ($s.EndeNachTerminen) {
+        $s.TermineBis = Read-AtValue 'Dabei nur Termine zählen, die spätestens enden um (hh:mm, "-" = alle)' $s.TermineBis '^(-|\d{1,2}:\d{2})$' 'Beispiel: 18:00'
+    }
 }
 if (-not $s.Wochensoll) { $s.Remove('Wochensoll') }
 
