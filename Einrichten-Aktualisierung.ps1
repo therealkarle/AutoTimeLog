@@ -4,6 +4,8 @@
   (Netto, Woche, Rest) täglich zu frei wählbaren Uhrzeiten neu (Update-AutoTiming.ps1 -Geplant).
   Erneut ausführen, um die Uhrzeiten zu ändern; die bisherigen sind vorbelegt.
   Muss nicht als Administrator laufen. Voraussetzung: Install-AutoTiming wurde ausgeführt.
+  Die config.json wird im Skriptordner, im Ordner der Aufgabe "AutoTiming" oder in
+  %LOCALAPPDATA%\AutoTiming gesucht; die Aktualisierung läuft aus diesem Ordner.
 .PARAMETER Zeiten
   Uhrzeiten im Format hh:mm,hh:mm (z. B. "09:00,12:30,17:15"). Ohne Angabe wird gefragt.
 .PARAMETER Entfernen
@@ -21,7 +23,18 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'AutoTiming.Common.ps1')
 $taskName = 'AutoTiming-Aktualisierung'
-$installDir = $AtDataDir
+
+# Installationsordner = Ordner mit config.json, in dieser Reihenfolge:
+# Skriptordner, Ordner der vorhandenen Aufgabe "AutoTiming", %LOCALAPPDATA%\AutoTiming
+function Find-AtInstallDir {
+    $candidates = @($PSScriptRoot)
+    $main = Get-ScheduledTask -TaskName 'AutoTiming' -ErrorAction SilentlyContinue
+    if ($main -and $main.Actions[0].Arguments -match '-File\s+"([^"]+)"') { $candidates += Split-Path $Matches[1] }
+    $candidates += $AtDataDir
+    foreach ($d in $candidates) { if ($d -and (Test-Path (Join-Path $d 'config.json'))) { return $d } }
+    return $null
+}
+$installDir = Find-AtInstallDir
 $interactive = -not $PSBoundParameters.ContainsKey('Zeiten') -and -not $Entfernen
 
 function Close-AtWindow { if ($interactive -and $Host.Name -eq 'ConsoleHost') { Read-Host 'Enter zum Schließen' | Out-Null } }
@@ -46,8 +59,8 @@ function ConvertTo-AtTimes([string]$text) {
 }
 
 # ---------- Voraussetzungen ----------
-if (-not (Read-AtConfig $installDir)) {
-    Write-Host "config.json fehlt in $installDir. Zuerst Install-AutoTiming ausführen." -ForegroundColor Red
+if (-not $installDir) {
+    Write-Host "Keine config.json gefunden (geprüft: $PSScriptRoot, Ordner der Aufgabe 'AutoTiming', $AtDataDir). Zuerst Install-AutoTiming ausführen." -ForegroundColor Red
     Close-AtWindow; exit 1
 }
 # Aktuelle Skriptstände aus dem Verteilordner übernehmen (Update-AutoTiming braucht den Schalter -Geplant)
@@ -109,6 +122,7 @@ Register-ScheduledTask -TaskName $taskName -Trigger $triggers -Action $action -S
     -Description 'AutoTiming: berechnet die laufende Woche im Google Kalender zu festen Uhrzeiten neu.' -Force | Out-Null
 
 Write-Host "Aufgabe '$taskName' eingerichtet: täglich um $($times -join ', ') Uhr." -ForegroundColor Green
-Write-Host "Log: $installDir\autotiming.log (Einträge mit [Aktualisierung])"
+Write-Host "Skript: $script"
+Write-Host "Log:    $AtDataDir\autotiming.log (Einträge mit [Aktualisierung])"
 Write-Host 'Uhrzeiten ändern: Einrichten-Aktualisierung erneut ausführen.'
 Close-AtWindow
