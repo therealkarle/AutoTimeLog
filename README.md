@@ -42,6 +42,8 @@ Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log).
 
 Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellungen und legt erst dann die geplante Aufgabe an (Anmeldung, Entsperren, Aufwachen). Bei Fehlern wird nichts gespeichert.
 
+**Pause künftiger Tage abgleichen:** `Abgleich-Mittagspause.bat` doppelklicken (liegt auch in `%LOCALAPPDATA%\AutoTiming`). Abfrage der Quelle der Wahrheit (1 = Mittagspausentermin überschreibt `Pause:`, 2 = `Pause:` im Tagestermin passt den Mittagspausentermin an, 3 = neuere Änderung gilt) und der Wochenzahl ab der laufenden Woche. Danach folgt eine Vorschau; geschrieben wird erst nach `j`. Nur Tage ab morgen, die bereits einen Tagestermin haben, werden angepasst. Ohne Abfrage: `Abgleich-Mittagspause.ps1 -Quelle Mittagspause -Wochen 8 -Ja`.
+
 **Einstellungen ändern:** Assistent erneut starten (`%LOCALAPPDATA%\AutoTiming\Install-AutoTiming.ps1` oder wieder das `.cmd`). Bisherige Werte sind vorbelegt. Alternativ `config.json` dort direkt bearbeiten; sie wird bei jedem Aufruf mitgeschickt. Änderungen gelten ab der laufenden Woche.
 
 

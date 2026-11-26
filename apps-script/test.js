@@ -157,6 +157,25 @@ eq('Beide geändert, Formular neuer → Termin 75', B.lunchTarget, 75);
 B = both(null, null);
 eq('Beide geändert, ohne Zeitstempel → Formular gilt', A.parseDescription(B.desc).pause, 75);
 
+// Abgleich künftiger Tage mit fester Quelle (heute 08.12., Do 10.12. künftig: Pause 75, Termin 110)
+const fut = (source, lunchTs, descTs) => {
+  const w = L4.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw4[i].lunch }));
+  w[3].desc = w[3].desc.replace(/Pause: \d+ min/, 'Pause: 75 min');
+  w[3].lunch = 110; w[3].updated = descTs; w[3].lunchUpdated = lunchTs;
+  w[1].desc = w[1].desc.replace(/Pause: \d+ min/, 'Pause: 20 min'); // heute: bleibt unberührt von der Quelle
+  return A.computeWeek(w, { today: '2026-12-08', mode: 'recalc', state: L4.state, lunchSource: source }).days;
+};
+let F = fut('lunch', 1, 2);
+eq('Zukunft Quelle Termin → Pause 110', A.parseDescription(F[3].desc).pause, 110);
+eq('Zukunft Quelle Termin → kein Resize', F[3].lunchTarget, null);
+eq('Zukunft Quelle Termin → heute unverändert', F[1].lunchTarget, 20);
+F = fut('day', 2, 1);
+eq('Zukunft Quelle Tagestermin → Pause 75', A.parseDescription(F[3].desc).pause, 75);
+eq('Zukunft Quelle Tagestermin → Termin 75', F[3].lunchTarget, 75);
+eq('Zukunft newest, Termin neuer', A.parseDescription(fut('newest', 2, 1)[3].desc).pause, 110);
+eq('Zukunft newest, Tagestermin neuer', fut('newest', 1, 2)[3].lunchTarget, 75);
+eq('forcePause ohne Mittagspausentermin', A.forcePause('lunch', 60, null, false), null);
+
 // Kurzer Tag (Tagessoll < 4 h): Pause 0, Termin bleibt, Folgelauf stabil
 const sw = [0, 1, 2, 3].map(i => ({ date: A.addDays('2026-12-14', i), title: 'Florian 07:00-17:00', desc: TEMPLATE.replace('60 min', '0 min'), lunch: 60 }));
 sw.push({ date: '2026-12-18', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60 });

@@ -5,6 +5,8 @@
  *   {token, action:"start",    ts:"2026-11-26T07:23:10+01:00", trigger:"Anmeldung"}
  *   {token, action:"recalc",   week:"2026-11-23"}   // week optional, Standard: aktuelle Woche
  *   {token, action:"settings"}                     // Einstellungen prüfen und speichern, Konto melden
+ *   {token, action:"future", source:"lunch"|"day"|"newest", weeks:4, dryRun:true}
+ *                                                  // Pause künftiger Tage abgleichen (Vorschau mit dryRun)
  *
  * Formular je Tagestermin (ganztägig, Titel "<Name> HH:MM-HH:MM"):
  *   Pause: 60 min
@@ -351,11 +353,25 @@ function pickPause(descPause, lunch, st, isPast, lunchNewer) {
 }
 
 /**
+ * Quelle der Wahrheit für künftige Tage erzwingen (Abgleich-Mittagspause.bat).
+ * source: 'lunch' = Mittagspausentermin überschreibt "Pause:", 'day' = "Pause:" passt den
+ * Mittagspausentermin an, 'newest' = die zuletzt geänderte Seite gilt. null = kein Eingriff.
+ */
+function forcePause_(source, descPause, lunch, lunchNewer) {
+  if (!source || lunch === null) return null;
+  if (source === 'newest') source = (descPause === null || lunchNewer) ? 'lunch' : 'day';
+  if (source === 'lunch') return { v: lunch, explicit: true };
+  if (source === 'day' && descPause !== null) return { v: descPause, explicit: true, fromDesc: true };
+  return null;
+}
+
+/**
  * Woche berechnen.
  * days:  [{date, title, desc, lunch, updated, lunchUpdated}] Mo–So (nur vorhandene Termine), aufsteigend
  *        lunch = Dauer des Mittagspausentermins in Minuten oder null
  *        updated/lunchUpdated = letzte Änderung von Tages- bzw. Mittagspausentermin (ms, optional)
- * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state}
+ * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state,
+ *         lunchSource: 'lunch'|'day'|'newest' (optional, nur für Tage nach today)}
  * → {days:[{date, title, desc, changed, info}], state}
  */
 function computeWeek(days, opts) {
@@ -382,6 +398,8 @@ function computeWeek(days, opts) {
     var isToday = x.date === opts.today;
     var lunchNewer = !!(days[i].lunchUpdated && days[i].updated && days[i].lunchUpdated > days[i].updated);
     var pk = pickPause(p.pause, lunch, pauseState[x.date], isPast, lunchNewer);
+    var forced = x.date > opts.today ? forcePause_(opts.lunchSource, p.pause, lunch, lunchNewer) : null;
+    if (forced) pk = forced;
 
     if (isToday && opts.mode === 'start') {
       var start = opts.startMin;
@@ -430,7 +448,7 @@ function computeWeek(days, opts) {
     written[x.date] = soll;
     out.push({ date: x.date, title: title, desc: desc,
                changed: title !== x.title || desc !== normalizeDesc(x.desc),
-               lunchTarget: lunchTarget,
+               lunchTarget: lunchTarget, pause: f.pause, lunch: lunch,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
   return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses }, sollChanged: res.changed };
@@ -485,6 +503,7 @@ function handle_(req) {
     }
     if (req.action === 'start') return json_(startDay_(req.ts ? new Date(req.ts) : new Date(), req.trigger || ''));
     if (req.action === 'recalc') return json_(recalc_(req.week || null));
+    if (req.action === 'future') return json_(future_(req.source, req.weeks, req.dryRun === true || req.dryRun === 'true'));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.stack || err) });
@@ -562,25 +581,47 @@ function saveState_(monday, state) {
 }
 
 /** Woche berechnen und geänderte Termine schreiben. */
-function processWeek_(cal, monday, today, mode, startMin) {
+function processWeek_(cal, monday, today, mode, startMin, extra) {
+  extra = extra || {};
   var week = loadWeek_(cal, monday);
-  var result = computeWeek(week, { today: today, mode: mode, startMin: startMin, state: loadState_(monday) });
+  var result = computeWeek(week, { today: today, mode: mode, startMin: startMin, state: loadState_(monday),
+                                   lunchSource: extra.lunchSource || null });
   var summary = [];
   for (var i = 0; i < result.days.length; i++) {
     var r = result.days[i], ev = week[i].ev;
-    if (r.changed) {
-      if (r.title !== week[i].title) ev.setTitle(r.title);
-      ev.setDescription(r.desc);
-    }
-    if (r.lunchTarget !== null && week[i].lunchEv) {
-      var ls = week[i].lunchEv.getStartTime();
-      week[i].lunchEv.setTime(ls, new Date(ls.getTime() + r.lunchTarget * 60000));
+    if (!extra.dryRun) {
+      if (r.changed) {
+        if (r.title !== week[i].title) ev.setTitle(r.title);
+        ev.setDescription(r.desc);
+      }
+      if (r.lunchTarget !== null && week[i].lunchEv) {
+        var ls = week[i].lunchEv.getStartTime();
+        week[i].lunchEv.setTime(ls, new Date(ls.getTime() + r.lunchTarget * 60000));
+      }
     }
     summary.push({ date: r.date, title: r.title, netto: fmtHM(r.netto), woche: fmtHM(r.woche),
-                   soll: fmtHM(r.soll), rest: fmtHM(r.rest), changed: r.changed, lunch: r.lunchTarget, info: r.info });
+                   soll: fmtHM(r.soll), rest: fmtHM(r.rest), changed: r.changed, lunch: r.lunchTarget,
+                   pause: r.pause === undefined ? null : r.pause, lunchBefore: r.lunch === undefined ? null : r.lunch,
+                   info: r.info });
   }
-  saveState_(monday, result.state);
+  if (!extra.dryRun) saveState_(monday, result.state);
   return summary;
+}
+
+/**
+ * Pause künftiger Tage zwischen Tagestermin und Mittagspausentermin abgleichen.
+ * source 'lunch'|'day'|'newest', weeks 1–26 ab der laufenden Woche, dryRun = nur anzeigen.
+ * Vergangene Tage und heute werden dabei normal neu gerechnet (wie recalc), gemeldet werden nur künftige.
+ */
+function future_(source, weeks, dryRun) {
+  if (['lunch', 'day', 'newest'].indexOf(source) < 0) return { ok: false, error: 'source muss lunch, day oder newest sein' };
+  weeks = Math.max(1, Math.min(26, parseInt(weeks, 10) || 4));
+  var cal = CalendarApp.getDefaultCalendar(), today = today_(), monday = mondayOf(today), days = [];
+  for (var w = 0; w < weeks; w++) {
+    processWeek_(cal, addDays(monday, 7 * w), today, 'recalc', null, { lunchSource: source, dryRun: !!dryRun })
+      .forEach(function (d) { if (d.date > today) days.push(d); });
+  }
+  return { ok: true, status: dryRun ? 'preview' : 'applied', source: source, weeks: weeks, days: days };
 }
 
 function startDay_(date, trigger) {
@@ -670,5 +711,5 @@ if (typeof module !== 'undefined') {
   module.exports = { CONFIG: CONFIG, applySettings: applySettings, normalizeSettings: normalizeSettings,
     describeConfig: describeConfig, defaultWeekSoll: defaultWeekSoll, fmtHM: fmtHM, fmtClock: fmtClock, parseDur: parseDur, roundDownGrid: roundDownGrid,
     parseTitle: parseTitle, parseDescription: parseDescription, renderDescription: renderDescription,
-    resolveSoll: resolveSoll, pickPause: pickPause, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
+    resolveSoll: resolveSoll, pickPause: pickPause, forcePause: forcePause_, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
 }
