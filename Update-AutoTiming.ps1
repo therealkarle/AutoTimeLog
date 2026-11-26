@@ -10,15 +10,16 @@
 param([string]$Week)
 
 $ErrorActionPreference = 'Stop'
-$config = Get-Content (Join-Path $PSScriptRoot 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+. (Join-Path $PSScriptRoot 'AutoTiming.Common.ps1')
 
-$payload = @{ token = $config.Token; action = 'recalc' }
+$config = Read-AtConfig
+if (-not $config) { Write-Error "config.json fehlt in $PSScriptRoot. Install-AutoTiming ausführen."; exit 1 }
+
+$payload = @{ action = 'recalc' }
 if ($Week) { $payload.week = $Week }
 
-$res = Invoke-RestMethod -Uri $config.WebAppUrl -Method Post -Body ($payload | ConvertTo-Json -Compress) `
-    -ContentType 'application/json; charset=utf-8' -TimeoutSec 120
-
-if (-not $res.ok) { Write-Error "Fehler: $($res.error)"; exit 1 }
+$res = Invoke-AtApi $config $payload -TimeoutSec 120
+if (-not $res.ok) { Write-Error ("Fehler: " + (Format-AtError $res)); exit 1 }
 
 "Woche ab $($res.monday)"
 $res.week | Select-Object date, title, netto, woche, soll, rest,

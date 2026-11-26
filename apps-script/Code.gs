@@ -1,11 +1,12 @@
 /**
  * AutoTiming – automatische Arbeitszeiterfassung im Google Kalender.
  *
- * Web-App-Endpunkte (POST, JSON-Body):
- *   {token, action:"start",  ts:"2026-11-26T07:23:10+01:00", trigger:"Anmeldung"}
- *   {token, action:"recalc", week:"2026-11-23"}   // week optional, Standard: aktuelle Woche
+ * Web-App-Endpunkte (POST, JSON-Body, jeweils optional mit settings:{…} aus der config.json):
+ *   {token, action:"start",    ts:"2026-11-26T07:23:10+01:00", trigger:"Anmeldung"}
+ *   {token, action:"recalc",   week:"2026-11-23"}   // week optional, Standard: aktuelle Woche
+ *   {token, action:"settings"}                     // Einstellungen prüfen und speichern, Konto melden
  *
- * Formular je Tagestermin (ganztägig, Titel "Florian HH:MM-HH:MM"):
+ * Formular je Tagestermin (ganztägig, Titel "<Name> HH:MM-HH:MM"):
  *   Pause: 60 min
  *   Netto: 8:00 h
  *   Woche: 16:00 / 40:00 h        (optional "/backfill" am Zeilenende)
@@ -22,16 +23,125 @@
  * die Dauer des Mittagspausentermins angepasst (Beginn bleibt, Ende verschiebt sich).
  */
 
-var CONFIG = {
-  TITLE_PREFIX: 'Florian',
+/**
+ * Standardwerte. Pro Person werden sie durch die "Einstellungen" aus der config.json auf dem PC
+ * überschrieben (siehe normalizeSettings). Der PC schickt die Einstellungen bei jedem Aufruf mit,
+ * der Server speichert den letzten gültigen Stand in den Skripteigenschaften (SETTINGS).
+ */
+var DEFAULTS = {
+  TITLE_PREFIX: '',                        // Name im Titel, z. B. "Florian"
   TZ: 'Europe/Berlin',
-  DEFAULT_SOLL: 40 * 60,      // Wochensoll in Minuten
-  DAY_MAX: 8 * 60,            // max. Tagessoll
-  LUNCH: 60,                  // Pausenvorgabe ohne Mittagspausentermin
-  LUNCH_TITLE: /^\s*Mittagspause/i,
-  LUNCH_MIN_TAGSOLL: 4 * 60,  // ab diesem Tagessoll gibt es Pause
-  GRID: [0, 10, 15, 20, 30, 40, 45, 50]
+  PLAN: [480, 480, 480, 480, 480, 0, 0],   // Tagessoll Mo..So in Minuten (0 = kein Arbeitstag)
+  WEEK_SOLL: null,                         // Wochensoll in Minuten, null = Summe von PLAN
+  LUNCH: 60,                               // Pausenvorgabe ohne Mittagspausentermin
+  LUNCH_TITLE: /^\s*Mittagspause/i,        // null = Mittagspausentermin nicht auswerten
+  LUNCH_MIN_TAGSOLL: 6 * 60,               // ab diesem Tagessoll gibt es Pause (vgl. § 4 ArbZG)
+  GRID: [0, 10, 15, 20, 30, 40, 45, 50],   // erlaubte Minuten beim Abrunden der Startzeit
+  AUTO_CREATE: true                        // fehlenden Tagestermin an Arbeitstagen anlegen
 };
+
+var CONFIG = {};
+var WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+resetConfig();
+
+function resetConfig() {
+  for (var k in DEFAULTS) CONFIG[k] = Array.isArray(DEFAULTS[k]) ? DEFAULTS[k].slice() : DEFAULTS[k];
+}
+
+/** Wochensoll, solange es im Formular nicht geändert wurde. */
+function defaultWeekSoll() {
+  if (CONFIG.WEEK_SOLL !== null && CONFIG.WEEK_SOLL !== undefined) return CONFIG.WEEK_SOLL;
+  return CONFIG.PLAN.reduce(function (a, b) { return a + b; }, 0);
+}
+
+/** 'YYYY-MM-DD' → 0 (Mo) … 6 (So). */
+function dowIdx(dateStr) { return (new Date(dateStr + 'T12:00:00Z').getUTCDay() + 6) % 7; }
+
+function escapeRe_(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+/**
+ * Einstellungen aus der config.json prüfen und in CONFIG-Felder übersetzen.
+ *   {Name, Arbeitstage:{Mo:"8:00",…,So:0}, Wochensoll, Pause, PauseAbTagessoll,
+ *    Mittagspausentermin, Rundung, TermineAnlegen, Zeitzone}
+ * → {cfg:{…}, errors:[…]}
+ */
+function normalizeSettings(s) {
+  var errors = [], cfg = {};
+  s = s || {};
+  var name = String(s.Name || '').trim();
+  if (!name) errors.push('Name fehlt');
+  else if (/\d{1,2}[:.]\d{2}/.test(name)) errors.push('Name darf keine Uhrzeit enthalten');
+  cfg.TITLE_PREFIX = name;
+
+  if (s.Arbeitstage !== undefined && s.Arbeitstage !== null) {
+    cfg.PLAN = WEEKDAYS.map(function (d) {
+      var v = s.Arbeitstage[d];
+      if (v === undefined || v === null || v === '' || v === false) return 0;
+      var m = parseDur(String(v), 'h');
+      if (m === null || m < 0 || m > 24 * 60) { errors.push('Arbeitstage.' + d + ' ungültig: ' + v); return 0; }
+      return m;
+    });
+    if (!cfg.PLAN.some(function (m) { return m > 0; })) errors.push('Kein Arbeitstag mit Stunden über 0');
+  }
+  if (s.Wochensoll !== undefined && s.Wochensoll !== null && s.Wochensoll !== '') {
+    cfg.WEEK_SOLL = parseDur(String(s.Wochensoll), 'h');
+    if (cfg.WEEK_SOLL === null || cfg.WEEK_SOLL <= 0) errors.push('Wochensoll ungültig: ' + s.Wochensoll);
+  }
+  if (s.Pause !== undefined && s.Pause !== null && s.Pause !== '') {
+    cfg.LUNCH = parseDur(String(s.Pause), 'min');
+    if (cfg.LUNCH === null || cfg.LUNCH < 0 || cfg.LUNCH > 240) errors.push('Pause ungültig: ' + s.Pause);
+  }
+  if (s.PauseAbTagessoll !== undefined && s.PauseAbTagessoll !== null && s.PauseAbTagessoll !== '') {
+    cfg.LUNCH_MIN_TAGSOLL = parseDur(String(s.PauseAbTagessoll), 'h');
+    if (cfg.LUNCH_MIN_TAGSOLL === null || cfg.LUNCH_MIN_TAGSOLL < 0) errors.push('PauseAbTagessoll ungültig: ' + s.PauseAbTagessoll);
+  }
+  if (s.Mittagspausentermin !== undefined) {
+    var lt = String(s.Mittagspausentermin || '').trim();
+    cfg.LUNCH_TITLE = lt ? new RegExp('^\\s*' + escapeRe_(lt), 'i') : null;
+  }
+  if (s.Rundung !== undefined && s.Rundung !== null && s.Rundung !== '') {
+    var g = s.Rundung, grid = null;
+    if (typeof g === 'number' || /^\s*\d+\s*$/.test(String(g))) {
+      var step = parseInt(g, 10);
+      if (step >= 1 && step <= 60) { grid = []; for (var i = 0; i < 60; i += step) grid.push(i); }
+    } else {
+      grid = (Array.isArray(g) ? g : String(g).split(/[,;\s]+/))
+        .filter(function (x) { return String(x) !== ''; })
+        .map(function (x) { return parseInt(x, 10); });
+      if (!grid.length || grid.some(function (x) { return isNaN(x) || x < 0 || x > 59; })) grid = null;
+      else { grid.sort(function (a, b) { return a - b; }); if (grid[0] !== 0) grid.unshift(0); }
+    }
+    if (!grid) errors.push('Rundung ungültig: ' + g); else cfg.GRID = grid;
+  }
+  if (s.TermineAnlegen !== undefined && s.TermineAnlegen !== null) {
+    cfg.AUTO_CREATE = s.TermineAnlegen === true || /^(ja|j|true|1)$/i.test(String(s.TermineAnlegen));
+  }
+  if (s.Zeitzone) cfg.TZ = String(s.Zeitzone);
+  return { cfg: cfg, errors: errors };
+}
+
+/** Einstellungen anwenden (vorher auf Standard zurücksetzen). Liefert die Fehlerliste. */
+function applySettings(s) {
+  var n = normalizeSettings(s);
+  if (n.errors.length) return n.errors;
+  resetConfig();
+  for (var k in n.cfg) CONFIG[k] = n.cfg[k];
+  return [];
+}
+
+/** Lesbare Zusammenfassung der aktiven Einstellungen. */
+function describeConfig() {
+  return {
+    name: CONFIG.TITLE_PREFIX,
+    tage: WEEKDAYS.map(function (d, i) { return d + ' ' + (CONFIG.PLAN[i] ? fmtHM(CONFIG.PLAN[i]) : 'frei'); }).join(', '),
+    wochensoll: fmtHM(defaultWeekSoll()),
+    pause: CONFIG.LUNCH + ' min ab ' + fmtHM(CONFIG.LUNCH_MIN_TAGSOLL) + ' h Tagessoll',
+    mittagspausentermin: CONFIG.LUNCH_TITLE ? CONFIG.LUNCH_TITLE.source.replace(/^\^\\s\*/, '').replace(/\\(.)/g, '$1') : 'aus',
+    rundung: CONFIG.GRID.join(','),
+    termineAnlegen: CONFIG.AUTO_CREATE,
+    zeitzone: CONFIG.TZ
+  };
+}
 
 /* ===================================================================
  * Reine Logik (ohne Google-Dienste, lokal mit Node testbar)
@@ -182,7 +292,7 @@ function resolveSoll(days, state) {
   for (var i = 0; i < days.length; i++) {
     var d = days[i];
     if (d.soll === null || d.soll === undefined) continue;
-    var ref = written.hasOwnProperty(d.date) ? written[d.date] : CONFIG.DEFAULT_SOLL;
+    var ref = written.hasOwnProperty(d.date) ? written[d.date] : defaultWeekSoll();
     if (d.soll !== ref || d.backfill) {
       changed.push(d.date);
       if (d.backfill) {
@@ -192,7 +302,7 @@ function resolveSoll(days, state) {
       }
     }
   }
-  var soll = [], cur = CONFIG.DEFAULT_SOLL;
+  var soll = [], cur = defaultWeekSoll();
   for (var n = 0; n < days.length; n++) {
     if (anchors.hasOwnProperty(days[n].date)) cur = anchors[days[n].date];
     soll.push(cur);
@@ -222,7 +332,7 @@ function pickPause(descPause, lunch, st, isPast) {
 
 /**
  * Woche berechnen.
- * days:  [{date, title, desc, lunch}] Mo–Fr (nur vorhandene Termine), aufsteigend
+ * days:  [{date, title, desc, lunch}] Mo–So (nur vorhandene Termine), aufsteigend
  *        lunch = Dauer des Mittagspausentermins in Minuten oder null
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state}
  * → {days:[{date, title, desc, changed, info}], state}
@@ -253,7 +363,10 @@ function computeWeek(days, opts) {
 
     if (isToday && opts.mode === 'start') {
       var start = opts.startMin;
-      var tagSoll = Math.max(0, Math.min(CONFIG.DAY_MAX, soll - cum));
+      // Tagessoll laut Arbeitstagen, höchstens bis zum Wochensoll; an freien Tagen bis zum längsten Plantag
+      var plan = CONFIG.PLAN[dowIdx(x.date)];
+      var cap = plan > 0 ? plan : Math.max.apply(null, CONFIG.PLAN);
+      var tagSoll = Math.max(0, Math.min(cap, soll - cum));
       var defPause = tagSoll >= CONFIG.LUNCH_MIN_TAGSOLL ? base : 0;
       var pause = (pk.explicit && pk.v !== null) ? pk.v : defPause;
       var end = start + tagSoll + pause - zusatz + abzug;
@@ -340,6 +453,14 @@ function handle_(req) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return json_({ ok: false, error: 'busy' });
   try {
+    var settings = req.settings;
+    if (typeof settings === 'string') { try { settings = JSON.parse(settings); } catch (e1) { settings = null; } }
+    var errors = loadSettings_(settings || null);
+    if (errors.length) return json_({ ok: false, error: 'settings', details: errors });
+    if (req.action === 'settings') {
+      return json_({ ok: true, status: 'settings_saved', account: CalendarApp.getDefaultCalendar().getId(),
+                     calendar: CalendarApp.getDefaultCalendar().getName(), settings: describeConfig() });
+    }
     if (req.action === 'start') return json_(startDay_(req.ts ? new Date(req.ts) : new Date(), req.trigger || ''));
     if (req.action === 'recalc') return json_(recalc_(req.week || null));
     return json_({ ok: false, error: 'unknown action' });
@@ -350,21 +471,42 @@ function handle_(req) {
   }
 }
 
+/**
+ * Mitgeschickte Einstellungen prüfen und speichern, sonst die gespeicherten laden.
+ * Liefert eine Fehlerliste (leer = in Ordnung).
+ */
+function loadSettings_(incoming) {
+  var props = PropertiesService.getScriptProperties();
+  var s = incoming;
+  if (!s) {
+    var raw = props.getProperty('SETTINGS');
+    if (!raw) return ['Keine Einstellungen gespeichert. Install-AutoTiming.ps1 auf dem PC ausführen.'];
+    s = JSON.parse(raw);
+  }
+  if (!s.Zeitzone) s.Zeitzone = Session.getScriptTimeZone();
+  var errors = applySettings(s);
+  if (!errors.length && incoming) props.setProperty('SETTINGS', JSON.stringify(s));
+  return errors;
+}
+
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function today_(date) { return Utilities.formatDate(date || new Date(), CONFIG.TZ, 'yyyy-MM-dd'); }
 
-/** Tagestermin (ganztägig "Florian …") und Mittagspausentermin (mit Uhrzeit) eines Tages. */
+/** Tagestermin (ganztägig "<Name> …") und Mittagspausentermin (mit Uhrzeit) eines Tages. */
 function dayEvents_(cal, dateStr) {
   var day = Utilities.parseDate(dateStr + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
-  var main = null, lunch = null;
+  var main = null, mainHasTime = false, lunch = null;
   cal.getEventsForDay(day).forEach(function (ev) {
     var t = ev.getTitle();
     if (ev.isAllDayEvent()) {
-      if (!main && t.indexOf(CONFIG.TITLE_PREFIX) === 0) main = ev;
-    } else if (CONFIG.LUNCH_TITLE.test(t)) {
+      // Termin mit Uhrzeiten im Titel bevorzugen (z. B. vor "Florian Geburtstag")
+      if (t.indexOf(CONFIG.TITLE_PREFIX) === 0 && (!main || (!mainHasTime && parseTitle(t)))) {
+        main = ev; mainHasTime = !!parseTitle(t);
+      }
+    } else if (CONFIG.LUNCH_TITLE && CONFIG.LUNCH_TITLE.test(t)) {
       // eigener Termin bevorzugt
       if (!lunch || (!lunch.isOwnedByMe() && ev.isOwnedByMe())) lunch = ev;
     }
@@ -378,7 +520,7 @@ function durMin_(ev) { return Math.round((ev.getEndTime().getTime() - ev.getStar
 
 function loadWeek_(cal, monday) {
   var list = [];
-  for (var i = 0; i < 5; i++) {
+  for (var i = 0; i < 7; i++) {
     var ds = addDays(monday, i), d = dayEvents_(cal, ds), ev = d.main;
     if (ev) list.push({ date: ds, title: ev.getTitle(), desc: ev.getDescription(), ev: ev,
                         lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null });
@@ -423,7 +565,12 @@ function startDay_(date, trigger) {
   if (props.getProperty('lastStartDate') === today) return { ok: true, status: 'already_set', date: today };
 
   var cal = CalendarApp.getDefaultCalendar();
-  if (!eventForDate_(cal, today)) return { ok: true, status: 'no_event', date: today };
+  var created = false;
+  if (!eventForDate_(cal, today)) {
+    if (!CONFIG.AUTO_CREATE || !CONFIG.PLAN[dowIdx(today)]) return { ok: true, status: 'no_event', date: today };
+    createDayEvent_(cal, today);
+    created = true;
+  }
 
   var hm = Utilities.formatDate(date, CONFIG.TZ, 'HH:mm').split(':');
   var raw = parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10);
@@ -437,8 +584,16 @@ function startDay_(date, trigger) {
 
   var week = processWeek_(cal, monday, today, 'start', startMin);
   props.setProperty('lastStartDate', today);
-  return { ok: true, status: 'started', date: today, trigger: trigger,
+  return { ok: true, status: 'started', created: created, date: today, trigger: trigger,
            raw: fmtClock(raw), start: fmtClock(startMin), week: week, previousWeek: prev };
+}
+
+/** Leeren Tagestermin anlegen; Titel und Formular füllt danach processWeek_. */
+function createDayEvent_(cal, dateStr) {
+  var day = Utilities.parseDate(dateStr + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
+  var desc = renderDescription({ pause: null, netto: null, woche: null, rest: null, soll: defaultWeekSoll(),
+                                 abzug: 0, zusatz: 0, notes: '' });
+  return cal.createAllDayEvent(CONFIG.TITLE_PREFIX + ' 00:00-00:00', day, { description: desc });
 }
 
 function recalc_(weekDate) {
@@ -451,12 +606,26 @@ function recalc_(weekDate) {
 /* ---------- Manuell im Editor ausführbar ---------- */
 
 /** Aktuelle Woche neu berechnen (ohne Startzeit zu ändern). */
-function manualRecalc() { Logger.log(JSON.stringify(recalc_(null), null, 2)); }
+function manualRecalc() { loadSettings_(null); Logger.log(JSON.stringify(recalc_(null), null, 2)); }
 
 /** Vorwoche neu berechnen. */
-function manualRecalcLastWeek() { Logger.log(JSON.stringify(recalc_(addDays(today_(), -7)), null, 2)); }
+function manualRecalcLastWeek() { loadSettings_(null); Logger.log(JSON.stringify(recalc_(addDays(today_(), -7)), null, 2)); }
 
-/** Einmalig ausführen: zufälligen Token erzeugen und im Log anzeigen. */
+/**
+ * Einmalig nach dem Kopieren ausführen: Kalenderzugriff erlauben, Token erzeugen.
+ * Ein vorhandener Token bleibt erhalten (sonst müssten alle PCs neu eingerichtet werden).
+ */
+function einrichten() {
+  var props = PropertiesService.getScriptProperties();
+  var t = props.getProperty('TOKEN');
+  if (!t) { t = Utilities.getUuid().replace(/-/g, ''); props.setProperty('TOKEN', t); }
+  Logger.log('Konto:    ' + CalendarApp.getDefaultCalendar().getId());
+  Logger.log('Kalender: ' + CalendarApp.getDefaultCalendar().getName());
+  Logger.log('TOKEN:    ' + t);
+  Logger.log('Weiter: Bereitstellen → Neue Bereitstellung → Web-App, dann Install-AutoTiming.ps1 auf dem PC.');
+}
+
+/** Neuen Token erzeugen (z. B. wenn er weitergegeben wurde). Danach Install-AutoTiming.ps1 erneut ausführen. */
 function setupToken() {
   var t = Utilities.getUuid().replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('TOKEN', t);
@@ -465,14 +634,17 @@ function setupToken() {
 
 /** Trockenlauf ohne Kalenderänderung. */
 function testRun() {
-  [428, 447, 472].forEach(function (m) { Logger.log(fmtClock(m) + ' → ' + fmtClock(roundDownGrid(m))); });
+  var errors = loadSettings_(null);
+  if (errors.length) { Logger.log(errors.join('\n')); return; }
+  Logger.log(JSON.stringify(describeConfig(), null, 2));
   var cal = CalendarApp.getDefaultCalendar(), today = today_(), monday = mondayOf(today);
   var res = computeWeek(loadWeek_(cal, monday), { today: today, mode: 'recalc', state: loadState_(monday) });
   res.days.forEach(function (d) { Logger.log(d.date + ' | ' + d.title + ' | ' + d.info + (d.changed || d.lunchTarget !== null ? ' | würde geändert' : '')); });
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CONFIG: CONFIG, fmtHM: fmtHM, fmtClock: fmtClock, parseDur: parseDur, roundDownGrid: roundDownGrid,
+  module.exports = { CONFIG: CONFIG, applySettings: applySettings, normalizeSettings: normalizeSettings,
+    describeConfig: describeConfig, defaultWeekSoll: defaultWeekSoll, fmtHM: fmtHM, fmtClock: fmtClock, parseDur: parseDur, roundDownGrid: roundDownGrid,
     parseTitle: parseTitle, parseDescription: parseDescription, renderDescription: renderDescription,
     resolveSoll: resolveSoll, pickPause: pickPause, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
 }

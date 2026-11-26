@@ -1,4 +1,13 @@
 {
   "WebAppUrl": "https://script.google.com/macros/s/DEINE_DEPLOYMENT_ID/exec",
-  "Token": "TOKEN_AUS_setupToken"
+  "Token": "TOKEN_AUS_einrichten",
+  "Einstellungen": {
+    "Name": "",
+    "Arbeitstage": { "Mo": "8:00", "Di": "8:00", "Mi": "8:00", "Do": "8:00", "Fr": "8:00", "Sa": "0", "So": "0" },
+    "Pause": 60,
+    "PauseAbTagessoll": "6:00",
+    "Mittagspausentermin": "Mittagspause",
+    "Rundung": "0,10,15,20,30,40,45,50",
+    "TermineAnlegen": true
+  }
 }

@@ -1,36 +1,162 @@
 ﻿<#
 .SYNOPSIS
-  Legt die Aufgabe "AutoTiming" in der Windows-Aufgabenplanung an.
-  Trigger: Anmeldung, Entsperren, Aufwachen aus Standby (Power-Troubleshooter, Ereignis 1).
-  Muss nicht als Administrator laufen; die Aufgabe läuft unter dem aktuellen Benutzer.
+  Einrichtungsassistent für AutoTiming.
+  Fragt Web-App-Adresse, Token und das Arbeitszeitmodell ab, prüft alles gegen die Web-App,
+  kopiert die Skripte nach %LOCALAPPDATA%\AutoTiming und legt die geplante Aufgabe an.
+  Erneut ausführen, um Einstellungen zu ändern (bisherige Werte sind vorbelegt, Enter übernimmt sie).
+  Muss nicht als Administrator laufen.
+.PARAMETER Vorlage
+  Organisationsvorlage mit Standardwerten. Standard: config.example.json neben diesem Skript.
+.PARAMETER Unattended
+  Keine Rückfragen, vorhandene config.json bzw. Vorlage wird unverändert übernommen.
+.PARAMETER OhneAufgabe
+  Nur Konfiguration prüfen und Dateien installieren, keine geplante Aufgabe anlegen.
 .PARAMETER Uninstall
-  Entfernt die Aufgabe wieder.
+  Entfernt die geplante Aufgabe (Dateien und Log bleiben erhalten).
 #>
-param([switch]$Uninstall)
+param(
+    [string]$Vorlage,
+    [switch]$Unattended,
+    [switch]$OhneAufgabe,
+    [switch]$Uninstall
+)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'AutoTiming.Common.ps1')
 $taskName = 'AutoTiming'
+$installDir = $AtDataDir
+$days = 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'
 
 if ($Uninstall) {
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
-    "Aufgabe '$taskName' entfernt."
+    "Aufgabe '$taskName' entfernt. Dateien liegen weiter in $installDir."
     return
 }
 
-$script = Join-Path $PSScriptRoot 'Start-AutoTiming.ps1'
-if (-not (Test-Path (Join-Path $PSScriptRoot 'config.json'))) {
-    Write-Warning 'config.json fehlt noch. Vorlage config.example.json kopieren und ausfüllen.'
+function Get-AtProp($obj, [string]$path, $default = $null) {
+    foreach ($p in $path.Split('.')) {
+        if ($null -eq $obj -or -not ($obj.PSObject.Properties.Name -contains $p)) { return $default }
+        $obj = $obj.$p
+    }
+    if ($null -eq $obj -or "$obj" -eq '') { return $default }
+    return $obj
 }
 
+function Read-AtValue([string]$prompt, $default, [string]$pattern = '', [string]$hint = '') {
+    while ($true) {
+        $shown = if ($null -ne $default -and "$default" -ne '') { " [$default]" } else { '' }
+        $v = (Read-Host "$prompt$shown").Trim()
+        if ($v -eq '') { $v = "$default" }
+        if ($v -eq '' -and $pattern) { Write-Host '  Bitte einen Wert eingeben.' -ForegroundColor Yellow; continue }
+        if ($pattern -and $v -notmatch $pattern) { Write-Host "  Ungültig. $hint" -ForegroundColor Yellow; continue }
+        return $v
+    }
+}
+
+# ---------- Ausgangswerte: vorhandene Konfiguration > Vorlage ----------
+$existing = Read-AtConfig $installDir
+if (-not $existing) { $existing = Read-AtConfig $PSScriptRoot }   # Altinstallation im Skriptordner
+if (-not $Vorlage) { $Vorlage = Join-Path $PSScriptRoot 'config.example.json' }
+$template = if (Test-Path $Vorlage) { Get-Content $Vorlage -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+
+function Get-AtDefault([string]$path, $fallback) {
+    $v = Get-AtProp $existing $path
+    if ($null -eq $v) { $v = Get-AtProp $template $path }
+    if ($null -eq $v) { $v = $fallback }
+    return $v
+}
+
+$url = Get-AtDefault 'WebAppUrl' ''
+if ($url -match 'DEINE_DEPLOYMENT_ID') { $url = '' }
+$token = Get-AtDefault 'Token' ''
+if ($token -match 'TOKEN_AUS') { $token = '' }
+
+$s = [ordered]@{
+    Name                = Get-AtDefault 'Einstellungen.Name' ''
+    Arbeitstage         = [ordered]@{}
+    Wochensoll          = Get-AtDefault 'Einstellungen.Wochensoll' ''
+    Pause               = Get-AtDefault 'Einstellungen.Pause' 60
+    PauseAbTagessoll    = Get-AtDefault 'Einstellungen.PauseAbTagessoll' '6:00'
+    Mittagspausentermin = Get-AtDefault 'Einstellungen.Mittagspausentermin' 'Mittagspause'
+    Rundung             = Get-AtDefault 'Einstellungen.Rundung' '0,10,15,20,30,40,45,50'
+    TermineAnlegen      = [bool](Get-AtDefault 'Einstellungen.TermineAnlegen' $true)
+}
+$stdHours = @{ Mo = '8:00'; Di = '8:00'; Mi = '8:00'; Do = '8:00'; Fr = '8:00'; Sa = '0'; So = '0' }
+foreach ($d in $days) { $s.Arbeitstage[$d] = [string](Get-AtDefault "Einstellungen.Arbeitstage.$d" $stdHours[$d]) }
+
+# ---------- Abfrage ----------
+if (-not $Unattended) {
+    Write-Host ''
+    Write-Host 'AutoTiming einrichten' -ForegroundColor Cyan
+    Write-Host 'Enter übernimmt den Wert in eckigen Klammern.'
+    Write-Host ''
+    Write-Host '1) Verbindung zur eigenen Web-App (aus dem Apps-Script-Projekt, siehe README)' -ForegroundColor Cyan
+    $url = Read-AtValue 'Web-App-URL' $url '^https://script\.google\.com/.+/exec$' 'Erwartet: https://script.google.com/macros/s/…/exec'
+    $tokShown = if ($token) { $token.Substring(0, 4) + '… (Enter = behalten)' } else { '' }
+    $t = (Read-Host "Token$(if ($tokShown) { " [$tokShown]" })").Trim()
+    if ($t) { $token = $t }
+    while (-not $token) { $token = (Read-Host 'Token (aus der Funktion einrichten)').Trim() }
+
+    Write-Host ''
+    Write-Host '2) Arbeitszeitmodell' -ForegroundColor Cyan
+    $s.Name = Read-AtValue 'Name im Termintitel (z. B. Vorname)' $s.Name '^[^\d:]+$' 'Ohne Ziffern und Doppelpunkt.'
+    Write-Host 'Sollstunden je Wochentag: 8:00 = ganzer Tag, 4:00 = halber Tag, 0 = frei'
+    $hourPattern = '^(0|\d{1,2}([:.,]\d{1,2})?)$'
+    foreach ($d in $days) {
+        $s.Arbeitstage[$d] = Read-AtValue "  $d" $s.Arbeitstage[$d] $hourPattern 'Beispiele: 8:00, 7,5, 4, 0'
+    }
+    $sum = 0
+    foreach ($d in $days) {
+        $v = $s.Arbeitstage[$d] -replace ',', '.'
+        if ($v -match '^(\d+):(\d+)$') { $sum += [int]$Matches[1] * 60 + [int]$Matches[2] } else { $sum += [math]::Round([double]$v * 60) }
+    }
+    $sumText = '{0}:{1:00}' -f [math]::Floor($sum / 60), ($sum % 60)
+    Write-Host "  Summe: $sumText h"
+    $s.Wochensoll = Read-AtValue "Wochensoll, falls abweichend von $sumText (leer = Summe)" $s.Wochensoll '^$|^\d{1,2}([:.,]\d{1,2})?$' 'Beispiel: 38,5 oder 38:30'
+    $s.Pause = [int](Read-AtValue 'Standardpause in Minuten (ohne Mittagspausentermin)' $s.Pause '^\d{1,3}$' 'Minuten als Zahl.')
+    $s.PauseAbTagessoll = Read-AtValue 'Pause erst ab Tagessoll von (Stunden)' $s.PauseAbTagessoll $hourPattern 'Beispiel: 6:00'
+    $s.Mittagspausentermin = Read-AtValue 'Titel des Mittagspausentermins im Kalender ("-" = nicht verwenden)' $s.Mittagspausentermin
+    if ($s.Mittagspausentermin -eq '-') { $s.Mittagspausentermin = '' }
+    $s.Rundung = Read-AtValue 'Startzeit abrunden auf Minuten (Liste oder Schritt, z. B. 15)' $s.Rundung '^\d{1,2}([,; ]+\d{1,2})*$' 'Beispiel: 0,15,30,45 oder 15'
+    $ja = Read-AtValue 'Tagestermin an Arbeitstagen automatisch anlegen? (j/n)' $(if ($s.TermineAnlegen) { 'j' } else { 'n' }) '^[jJnN]'
+    $s.TermineAnlegen = $ja -match '^[jJ]'
+}
+if (-not $s.Wochensoll) { $s.Remove('Wochensoll') }
+
+$config = [pscustomobject][ordered]@{ WebAppUrl = $url; Token = $token; Einstellungen = [pscustomobject]$s }
+if (-not $config.WebAppUrl -or -not $config.Token -or -not $s.Name) {
+    throw 'Web-App-URL, Token und Name sind Pflicht. Assistent ohne -Unattended ausführen.'
+}
+
+# ---------- Prüfen gegen die Web-App ----------
+Write-Host ''
+Write-Host 'Prüfe Verbindung und Einstellungen …'
+$res = Invoke-AtApi $config @{ action = 'settings' }
+if (-not $res.ok) {
+    Write-Host ('Abbruch: ' + (Format-AtError $res)) -ForegroundColor Red
+    Write-Host 'Nichts wurde gespeichert. Assistent erneut starten.'
+    exit 1
+}
+Write-Host "Verbunden mit $($res.account), Kalender '$($res.calendar)'." -ForegroundColor Green
+$res.settings | Format-List | Out-String | Write-Host
+
+# ---------- Dateien installieren ----------
+New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+if ((Resolve-Path $PSScriptRoot).Path -ne (Resolve-Path $installDir).Path) {
+    foreach ($f in 'AutoTiming.Common.ps1', 'Start-AutoTiming.ps1', 'Update-AutoTiming.ps1', 'Install-AutoTiming.ps1') {
+        Copy-Item (Join-Path $PSScriptRoot $f) $installDir -Force
+    }
+    Get-ChildItem $installDir -Filter *.ps1 | Unblock-File
+}
+Save-AtConfig $config $installDir
+if ($OhneAufgabe) { "Installiert in $installDir (ohne geplante Aufgabe)."; return }
+
+# ---------- Geplante Aufgabe ----------
+$script = Join-Path $installDir 'Start-AutoTiming.ps1'
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 
-function New-AtAction([string]$trigger) {
-    "<Exec><Command>$ps</Command><Arguments>-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`" -Trigger $trigger</Arguments></Exec>"
-}
-
 # Task-XML direkt, weil Entsperr- und Ereignis-Trigger per Cmdlet nicht vollständig abbildbar sind.
-# Drei Aktionen sind nicht trigger-spezifisch möglich, daher eine Aktion mit generischem Auslöser.
 $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -69,11 +195,18 @@ $xml = @"
     <Enabled>true</Enabled>
   </Settings>
   <Actions Context="Author">
-    $(New-AtAction 'PC-Start')
+    <Exec>
+      <Command>$ps</Command>
+      <Arguments>-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "$script" -Trigger PC-Start</Arguments>
+    </Exec>
   </Actions>
 </Task>
 "@
 
 Register-ScheduledTask -TaskName $taskName -Xml $xml -Force | Out-Null
-"Aufgabe '$taskName' angelegt für $user (Anmeldung, Entsperren, Aufwachen)."
-"Test: .\Start-AutoTiming.ps1 -Trigger Test -Force   |   Log: $env:LOCALAPPDATA\AutoTiming\autotiming.log"
+Write-Host "Aufgabe '$taskName' angelegt (Anmeldung, Entsperren, Aufwachen)." -ForegroundColor Green
+Write-Host "Installiert in: $installDir"
+Write-Host "Log:            $installDir\autotiming.log"
+Write-Host "Woche neu rechnen: $installDir\Update-AutoTiming.ps1"
+Write-Host 'Einstellungen ändern: Install-AutoTiming erneut ausführen.'
+if (-not $Unattended -and $Host.Name -eq 'ConsoleHost') { Read-Host 'Enter zum Schließen' | Out-Null }

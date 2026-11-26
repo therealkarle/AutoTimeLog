@@ -14,6 +14,12 @@ function eq(name, got, exp) {
   console.log((ok ? 'OK   ' : 'FAIL ') + name + (ok ? '' : `  got=${JSON.stringify(got)} exp=${JSON.stringify(exp)}`));
 }
 const T = (h, m) => h * 60 + m;
+
+// Profil wie bisher (Florian): Mo–Fr 8 h, Pause 60 ab 4 h Tagessoll
+const FLORIAN = { Name: 'Florian', Arbeitstage: { Mo: '8:00', Di: '8:00', Mi: '8:00', Do: '8:00', Fr: '8:00' },
+  Pause: 60, PauseAbTagessoll: '4:00', Mittagspausentermin: 'Mittagspause', Rundung: '0,10,15,20,30,40,45,50' };
+eq('Einstellungen gültig', A.applySettings(FLORIAN), []);
+eq('Wochensoll aus Tagen', A.fmtHM(A.defaultWeekSoll()), '40:00');
 const TEMPLATE = 'Pause: 60 min\nNetto: 8:00 h\nWoche:  / 40:00 h\nRest:  h\n\n---\n\nAbzug: 0 min\nZusatz: 0 min';
 
 // Rundung
@@ -144,6 +150,44 @@ eq('Kurztag: Termin unverändert', S.days[4].lunchTarget, null);
 let sw2 = S.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: 60 }));
 let S2 = A.computeWeek(sw2, { today: '2026-12-18', mode: 'recalc', state: S.state });
 eq('Kurztag: Folgelauf Pause bleibt 0', A.parseDescription(S2.days[4].desc).pause, 0);
+
+// ---------- Einstellungen: Validierung ----------
+const n = A.normalizeSettings({ Arbeitstage: { Mo: 'acht' }, Pause: 'x', Rundung: '0,75' });
+eq('Validierung: 5 Fehler (Name, Mo, kein Arbeitstag, Pause, Rundung)', n.errors.length, 5);
+eq('Validierung: Name mit Uhrzeit', A.normalizeSettings({ Name: 'Anna 08:00' }).errors, ['Name darf keine Uhrzeit enthalten']);
+eq('Rundung als Schritt 15', A.normalizeSettings({ Name: 'A', Rundung: 15 }).cfg.GRID, [0, 15, 30, 45]);
+eq('Rundung als Liste ohne 0', A.normalizeSettings({ Name: 'A', Rundung: '30' }).cfg.GRID, [0, 30]);
+eq('Mittagspausentermin aus', A.normalizeSettings({ Name: 'A', Mittagspausentermin: '' }).cfg.LUNCH_TITLE, null);
+eq('Mittagspausentermin mit Sonderzeichen', A.normalizeSettings({ Name: 'A', Mittagspausentermin: 'Lunch (Team)' }).cfg.LUNCH_TITLE.test('Lunch (Team) Kantine'), true);
+eq('TermineAnlegen "nein"', A.normalizeSettings({ Name: 'A', TermineAnlegen: 'nein' }).cfg.AUTO_CREATE, false);
+
+// ---------- Teilzeit: Mo–Mi 8 h, Do 4 h (halbtags), Fr frei, Pause 30 ab 6 h ----------
+eq('Teilzeit gültig', A.applySettings({ Name: 'Anna', Arbeitstage: { Mo: 8, Di: '8:00', Mi: '8', Do: '4:00', Fr: 0 },
+  Pause: 30, PauseAbTagessoll: '6:00', Rundung: 15 }), []);
+eq('Teilzeit Wochensoll 28', A.fmtHM(A.defaultWeekSoll()), '28:00');
+eq('Teilzeit Rundung 07:44 → 07:30', A.fmtClock(A.roundDownGrid(T(7, 44))), '07:30');
+const TPL_A = 'Pause: 30 min\nNetto:  h\nWoche:  / 28:00 h\nRest:  h\n\n---\n\nAbzug: 0 min\nZusatz: 0 min';
+const tz = [
+  { date: '2026-11-23', title: 'Anna 08:00-16:30', desc: TPL_A }, // 8:00
+  { date: '2026-11-24', title: 'Anna 08:00-16:30', desc: TPL_A }, // 8:00
+  { date: '2026-11-25', title: 'Anna 08:00-17:30', desc: TPL_A }, // 9:00
+  { date: '2026-11-26', title: 'Anna 00:00-00:00', desc: TPL_A },
+];
+let Z = A.computeWeek(tz, { today: '2026-11-26', mode: 'start', startMin: T(8, 0), state: null });
+eq('Halbtag Do: Rest 3 h, keine Pause', Z.days[3].title, 'Anna 08:00-11:00');
+eq('Halbtag Do: Woche voll', A.fmtHM(Z.days[3].rest), '0:00');
+const tz2 = tz.slice(0, 3).map(d => ({ ...d, title: d.title.replace('17:30', '16:30') }));
+tz2.push({ date: '2026-11-26', title: 'Anna 00:00-00:00', desc: TPL_A });
+Z = A.computeWeek(tz2, { today: '2026-11-26', mode: 'start', startMin: T(8, 0), state: null });
+eq('Halbtag Do: 4 h ohne Pause', Z.days[3].title, 'Anna 08:00-12:00');
+// freier Freitag trotzdem gearbeitet: Rest bis zum längsten Plantag
+const tz3 = tz2.slice(0, 3).concat([{ date: '2026-11-27', title: 'Anna 00:00-00:00', desc: TPL_A }]);
+Z = A.computeWeek(tz3, { today: '2026-11-27', mode: 'start', startMin: T(8, 0), state: null });
+eq('Freier Tag: Rest 4 h', Z.days[3].title, 'Anna 08:00-12:00');
+
+// Wochensoll explizit (z. B. 38,5 h bei 5 × 8 h Plan)
+A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
+eq('Wochensoll explizit', A.fmtHM(A.defaultWeekSoll()), '38:30');
 
 console.log(fails ? `\n${fails} Fehler` : '\nAlle Tests bestanden');
 process.exit(fails ? 1 : 0);

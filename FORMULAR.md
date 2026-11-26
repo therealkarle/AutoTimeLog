@@ -1,13 +1,13 @@
 # Formular Zeiterfassungstermin
 
-Ganztägiger Termin je Arbeitstag im Primärkalender.
+Ganztägiger Termin je Arbeitstag im Primärkalender. Fehlt er an einem Arbeitstag, legt das Skript ihn beim ersten PC-Start an (Einstellung `TermineAnlegen`). Kursiv gesetzte Werte wie *Standardpause* stammen aus den eigenen Einstellungen (siehe README).
 
 ## Titel
 ```
-Florian 07:20-16:20
+Name 07:20-16:20
 ```
-- Start setzt das Skript beim ersten PC-Start des Tages (abgerundet auf :00 :10 :15 :20 :30 :40 :45 :50).
-- Ende ist ein Vorschlag (Start + Tagessoll + Pause). Tatsächliches Ende einfach im Titel überschreiben.
+- Start setzt das Skript beim ersten PC-Start des Tages, abgerundet auf die *Rundung* (Standard :00 :10 :15 :20 :30 :40 :45 :50).
+- Ende ist ein Vorschlag (Start + Tagessoll + Pause). Tagessoll = *Stunden des Wochentags*, höchstens bis das Wochensoll erreicht ist. An einem freien Tag mit Termin gilt der längste Arbeitstag als Obergrenze. Tatsächliches Ende einfach im Titel überschreiben.
 - Schreibweise egal (`6:30- 17:00` wird gelesen), das Skript normalisiert auf `HH:MM-HH:MM`.
 
 ## Beschreibung
@@ -26,7 +26,7 @@ Freitext-Notizen ab hier
 
 | Feld | Wer pflegt | Bedeutung |
 |---|---|---|
-| `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe = Dauer des Mittagspausentermins des Tages (ohne Termin 60), bei Tagessoll unter 4 h 0. Auch `1:15 h` erlaubt. |
+| `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe = Dauer des Mittagspausentermins des Tages, ohne Termin die *Standardpause*, bei Tagessoll unter *Pause ab Tagessoll* 0. Auch `1:15 h` erlaubt. |
 | `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
 | `Woche` vor `/` | Skript | Kumuliert Montag bis einschließlich dieses Tages |
 | `Woche` hinter `/` | Nutzer | Wochensoll (siehe unten) |
@@ -36,21 +36,21 @@ Freitext-Notizen ab hier
 | Zeilen nach `Zusatz` | Nutzer | Notizen, bleiben immer erhalten |
 
 ## Mittagspausentermin
-- Termin mit Uhrzeit, Titel beginnt mit `Mittagspause` (z. B. Serie 12:00–13:00). Wird für jeden Tag einzeln gelesen, abweichende Tage (z. B. Dienstag 12:30–13:50) zählen also automatisch.
+- Termin mit Uhrzeit, Titel beginnt mit dem *Mittagspausentermin* (Standard `Mittagspause`) (z. B. Serie 12:00–13:00). Wird für jeden Tag einzeln gelesen, abweichende Tage (z. B. Dienstag 12:30–13:50) zählen also automatisch.
 - Seine Dauer ist die Standardpause des Tages. Termin verlängern oder kürzen → `Pause` übernimmt die neue Dauer beim nächsten Lauf.
 - `Pause` im Tagestermin ändern → das Ende des Mittagspausentermins wird angepasst (Beginn bleibt). Bei `Pause: 0` bleibt der Termin unverändert.
 - Tage vor Einführung dieser Regel (vergangene Tage ohne Abgleichstand) werden nicht rückwirkend geändert.
 
 ## Wochensoll ändern
-- Standard 40:00.
+- Standard: Summe der *Stunden aller Wochentage* (5 × 8:00 = 40:00) oder der feste *Wochensoll*.
 - Wert hinter `/` an einem beliebigen Tag ändern → gilt **ab diesem Tag** für den Rest der Woche.
   `Woche: 16:00 / 32:00 h` am Mittwoch → Mi–Fr 32:00, Mo–Di bleiben 40:00.
 - `/backfill` anhängen → gilt für die **ganze Woche**, auch rückwirkend.
   `Woche: 16:00 / 32:00 h /backfill` → Mo–Fr 32:00. Der Marker wird danach entfernt.
 
 ## Wann wird gerechnet
-- Beim ersten PC-Start des Tages (Anmeldung, Entsperren, Aufwachen): Vortage der Woche werden nachgerechnet, heute wird gesetzt. Am ersten Arbeitstag der Woche wird zusätzlich die Vorwoche abgeschlossen.
-- Jederzeit manuell: `Update-AutoTiming.ps1` (aktuelle Woche) oder `Update-AutoTiming.ps1 -Week 2026-11-23`.
+- Beim ersten PC-Start des Tages (Anmeldung, Entsperren, Aufwachen): Vortage der Woche (Mo–So) werden nachgerechnet, heute wird gesetzt. Am ersten Arbeitstag der Woche wird zusätzlich die Vorwoche abgeschlossen.
+- Jederzeit manuell: `%LOCALAPPDATA%/AutoTiming/Update-AutoTiming.ps1` (aktuelle Woche) oder mit `-Week 2026-11-23`.
 
 ## Beispiele
 - Zahnarzt 2 h, 30 min Pause: `Pause: 30 min`, `Abzug: 120 min`, Notiz `Zahnarzt`.

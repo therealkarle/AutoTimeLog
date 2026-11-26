@@ -1,40 +1,62 @@
 # AutoTiming – Einrichtung
 
-Setzt beim ersten PC-Start des Tages die Startzeit im Zeiterfassungstermin (Google Kalender), berechnet Soll-Ende, Pause, Netto und Wochenkumulierung. Feldbeschreibung: [FORMULAR.md](FORMULAR.md).
+Setzt beim ersten PC-Start des Tages die Startzeit im eigenen Zeiterfassungstermin (Google Kalender) und berechnet Soll-Ende, Pause, Netto und Wochenstand. Jede Person nutzt ihren eigenen Kalender, ihr eigenes Apps-Script-Projekt und ihr eigenes Arbeitszeitmodell. Feldbeschreibung des Termins: [FORMULAR.md](FORMULAR.md).
 
-## Dateien
-| Datei | Zweck |
-|---|---|
-| `apps-script/Code.gs` | Logik + Kalenderzugriff (läuft in Google Apps Script) |
-| `apps-script/appsscript.json` | Manifest (Zeitzone Europe/Berlin, Kalender-Berechtigung) |
-| `apps-script/test.js` | Lokaler Test der Rechenlogik: `node apps-script/test.js` |
-| `Start-AutoTiming.ps1` | Wird von der Aufgabenplanung gestartet, meldet den Start |
-| `Update-AutoTiming.ps1` | Manuelle Neuberechnung einer Woche |
-| `Install-AutoTiming.ps1` | Legt die geplante Aufgabe an (`-Uninstall` entfernt sie) |
-| `config.example.json` | Vorlage für `config.json` |
+## Aufbau
+| Teil | Wo | Zweck |
+|---|---|---|
+| `apps-script/Code.gs`, `appsscript.json` | Google Apps Script, je Person eine Kopie | Rechnet und schreibt in den eigenen Kalender |
+| `Install-AutoTiming.cmd` / `.ps1` | PC | Assistent: Verbindung, Arbeitszeitmodell, geplante Aufgabe |
+| `Start-AutoTiming.ps1` | PC | Meldet den ersten PC-Start des Tages |
+| `Update-AutoTiming.ps1` | PC | Woche manuell neu berechnen |
+| `AutoTiming.Common.ps1` | PC | Gemeinsame Funktionen |
+| `config.example.json` | Verteilordner | Organisationsvorlage mit Standardwerten für den Assistenten |
+| `apps-script/test.js` | Entwicklung | Test der Rechenlogik: `node apps-script/test.js` |
 
-## 1. Apps Script anlegen (einmalig, ca. 5 min)
-1. script.google.com → **Neues Projekt**, Name `AutoTiming`.
+Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log). Der Verteilordner kann danach wegfallen.
+
+## Einrichtung pro Person (ca. 10 min)
+
+### 1. Apps Script anlegen
+1. [script.google.com](https://script.google.com) → **Neues Projekt**, Name `AutoTiming`.
 2. Inhalt von `apps-script/Code.gs` in `Code.gs` einfügen.
 3. Projekteinstellungen → „Manifestdatei appsscript.json im Editor anzeigen“ aktivieren, Inhalt von `apps-script/appsscript.json` einfügen.
-4. Funktion `setupToken` auswählen → **Ausführen** → Kalender-Berechtigung erteilen. Token aus dem Ausführungsprotokoll kopieren.
-5. Funktion `testRun` ausführen → Protokoll zeigt die Berechnung der aktuellen Woche, ohne etwas zu ändern.
-6. **Bereitstellen → Neue Bereitstellung → Web-App**, „Ausführen als: Ich“, „Zugriff: Jeder“. Web-App-URL kopieren.
+4. Funktion `einrichten` auswählen → **Ausführen** → Kalenderzugriff erlauben. Das Protokoll zeigt Konto, Kalender und **Token**.
+5. **Bereitstellen → Neue Bereitstellung → Web-App**, „Ausführen als: Ich“, „Zugriff: Jeder“. **Web-App-URL** kopieren.
 
-## 2. PC einrichten
-```powershell
-Copy-Item config.example.json config.json
-```
-URL und Token in `config.json` eintragen, dann:
-```powershell
-.\Install-AutoTiming.ps1
-```
-```powershell
-.\Start-AutoTiming.ps1 -Trigger Test -Force
-```
-Log: `%LOCALAPPDATA%\AutoTiming\autotiming.log`
+### 2. PC einrichten
+`Install-AutoTiming.cmd` doppelklicken. Der Assistent fragt ab:
 
-## Hinweise
-- Nach Änderungen an `Code.gs`: **Bereitstellungen verwalten → Bearbeiten → Neue Version**, sonst läuft die alte Version weiter.
-- Der Token schützt die öffentliche Web-App-URL; `config.json` nicht weitergeben.
-- Zum erneuten Setzen der Startzeit am selben Tag: im Apps-Script-Editor unter Projekteinstellungen → Skripteigenschaften `lastStartDate` löschen und `Start-AutoTiming.ps1 -Force` ausführen.
+| Frage | Beispiel | Wirkung |
+|---|---|---|
+| Web-App-URL, Token | aus Schritt 1 | Verbindung zum eigenen Apps Script |
+| Name | `Anna` | Termintitel `Anna 07:30-16:00` |
+| Stunden je Wochentag | Mo–Mi `8:00`, Do `4:00`, Fr `0` | Tagessoll; `0` = frei, `4:00` = halber Tag |
+| Wochensoll | leer | Standard = Summe der Tage; abweichend z. B. `38,5` |
+| Standardpause | `30` | Pause in Minuten, wenn kein Mittagspausentermin existiert |
+| Pause ab Tagessoll | `6:00` | Kürzere Tage ohne Pause (Halbtage) |
+| Mittagspausentermin | `Mittagspause` | Titelanfang des Kalendertermins, dessen Dauer die Pause vorgibt; `-` = aus |
+| Rundung | `0,15,30,45` oder `15` | Startzeit wird auf diese Minuten abgerundet |
+| Tagestermin anlegen | `j` | Fehlt an einem Arbeitstag der Termin, wird er angelegt; keine Serie nötig |
+
+Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellungen und legt erst dann die geplante Aufgabe an (Anmeldung, Entsperren, Aufwachen). Bei Fehlern wird nichts gespeichert.
+
+**Einstellungen ändern:** Assistent erneut starten (`%LOCALAPPDATA%\AutoTiming\Install-AutoTiming.ps1` oder wieder das `.cmd`). Bisherige Werte sind vorbelegt. Alternativ `config.json` dort direkt bearbeiten; sie wird bei jedem Aufruf mitgeschickt. Änderungen gelten ab der laufenden Woche.
+
+## Verteilung in der Organisation
+- Ordner mit allen Dateien außer `config.json` und `.clasp.json` bereitstellen (Netzlaufwerk, Drive, ZIP).
+- **Organisationsstandard** in `config.example.json` unter `Einstellungen` pflegen (z. B. Pause, Rundung). Der Assistent übernimmt sie als Vorbelegung. Eine andere Vorlage: `Install-AutoTiming.ps1 -Vorlage \\server\autotiming\team-x.json`.
+- Verteilte Einrichtung ohne Rückfragen, wenn eine ausgefüllte `config.json` neben dem Skript liegt: `Install-AutoTiming.ps1 -Unattended`.
+- Code-Update: neuen `Code.gs` in das eigene Projekt einfügen, dann **Bereitstellungen verwalten → Bearbeiten → Neue Version**. URL und Token bleiben gleich.
+
+## Voraussetzungen und Grenzen
+- Windows mit PowerShell 5.1 (Standard), Google-Konto mit Kalender.
+- Die Workspace-Verwaltung muss Web-Apps mit Zugriff „Jeder“ erlauben. Ist nur „Jeder in der Organisation“ freigegeben, kann der PC die Web-App ohne Anmeldung nicht aufrufen.
+- Der Token schützt die öffentliche Web-App-URL; `config.json` nicht weitergeben. Neuer Token: Funktion `setupToken` ausführen, dann Assistent erneut starten.
+
+## Fehlersuche
+- Log: `%LOCALAPPDATA%\AutoTiming\autotiming.log`
+- Test: `%LOCALAPPDATA%\AutoTiming\Start-AutoTiming.ps1 -Trigger Test -Force`
+- Trockenlauf ohne Änderung: im Apps-Script-Editor Funktion `testRun`.
+- Startzeit am selben Tag erneut setzen: Skripteigenschaft `lastStartDate` löschen und Test ausführen.
+- Aufgabe entfernen: `Install-AutoTiming.ps1 -Uninstall`.
