@@ -14,6 +14,8 @@ function eq(name, got, exp) {
   console.log((ok ? 'OK   ' : 'FAIL ') + name + (ok ? '' : `  got=${JSON.stringify(got)} exp=${JSON.stringify(exp)}`));
 }
 const T = (h, m) => h * 60 + m;
+// Serientermin 07:00-16:00 (wie im Kalender von Florian)
+const SER = 'Florian 07:00-16:00';
 
 // Profil wie bisher (Florian): Mo–Fr 8 h, Pause 60 ab 4 h Tagessoll
 const FLORIAN = { Name: 'Florian', Arbeitstage: { Mo: '8:00', Di: '8:00', Mi: '8:00', Do: '8:00', Fr: '8:00' },
@@ -43,9 +45,9 @@ eq('legacy netto 8h', A.parseDescription('8h\n\nkum: 10h').legacyNetto, 480);
 const week = [
   { date: '2026-11-23', title: 'Florian 08:30- 17:30', desc: '8h\n\nkum: 10h' },
   { date: '2026-11-24', title: 'Florian 08:00- 16:00', desc: '8h' },
-  { date: '2026-11-25', title: 'Florian 07:00- 16:00', desc: TEMPLATE },
-  { date: '2026-11-26', title: 'Florian 07:00- 16:00', desc: TEMPLATE },
-  { date: '2026-11-27', title: 'Florian 07:00- 16:00', desc: TEMPLATE },
+  { date: '2026-11-25', title: 'Florian 07:00- 16:00', desc: TEMPLATE, seriesTitle: SER },
+  { date: '2026-11-26', title: 'Florian 07:00- 16:00', desc: TEMPLATE, seriesTitle: SER },
+  { date: '2026-11-27', title: 'Florian 07:00- 16:00', desc: TEMPLATE, seriesTitle: SER },
 ];
 let r = A.computeWeek(week, { today: '2026-11-25', mode: 'start', startMin: A.roundDownGrid(T(7, 23)), state: null });
 eq('Mo netto', A.fmtHM(r.days[0].netto), '8:00');
@@ -62,7 +64,7 @@ const fri = [
   { date: '2026-12-01', title: 'Florian 07:00-17:30', desc: TEMPLATE.replace('60 min', '30 min') }, // 10:00
   { date: '2026-12-02', title: 'Florian 07:00-17:30', desc: TEMPLATE.replace('60 min', '30 min') }, // 10:00
   { date: '2026-12-03', title: 'Florian 07:00-15:00', desc: TEMPLATE.replace('60 min', '30 min') }, // 7:30
-  { date: '2026-12-04', title: 'Florian 07:00-16:00', desc: TEMPLATE },
+  { date: '2026-12-04', title: 'Florian 07:00-16:00', desc: TEMPLATE, seriesTitle: SER },
 ];
 r = A.computeWeek(fri, { today: '2026-12-04', mode: 'start', startMin: T(7, 0), state: null });
 eq('Fr Titel', r.days[4].title, 'Florian 07:00-09:30');
@@ -106,9 +108,9 @@ eq('keine Änderung beim 2. Lauf', r5.days.map(d => d.changed), [false, false, f
 // ---------- Mittagspausentermin ----------
 const lw = [
   { date: '2026-12-07', title: 'Florian 08:00-17:00', desc: TEMPLATE, lunch: 80 },  // Vergangenheit ohne Abgleich
-  { date: '2026-12-08', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 45 },  // heute
-  { date: '2026-12-09', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60 },
-  { date: '2026-12-10', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: null },
+  { date: '2026-12-08', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 45, seriesTitle: SER },  // heute
+  { date: '2026-12-09', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60, seriesTitle: SER },
+  { date: '2026-12-10', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: null, seriesTitle: SER },
 ];
 let L = A.computeWeek(lw, { today: '2026-12-08', mode: 'start', startMin: T(7, 0), state: null });
 eq('Lunch: Vortag ohne Abgleich bleibt 60', A.parseDescription(L.days[0].desc).pause, 60);
@@ -178,13 +180,87 @@ eq('forcePause ohne Mittagspausentermin', A.forcePause('lunch', 60, null, false)
 
 // Kurzer Tag (Tagessoll < 4 h): Pause 0, Termin bleibt, Folgelauf stabil
 const sw = [0, 1, 2, 3].map(i => ({ date: A.addDays('2026-12-14', i), title: 'Florian 07:00-17:00', desc: TEMPLATE.replace('60 min', '0 min'), lunch: 60 }));
-sw.push({ date: '2026-12-18', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60 });
+sw.push({ date: '2026-12-18', title: 'Florian 07:00-16:00', desc: TEMPLATE, lunch: 60, seriesTitle: SER });
 let S = A.computeWeek(sw, { today: '2026-12-18', mode: 'start', startMin: T(7, 0), state: null });
 eq('Kurztag: Pause 0', A.parseDescription(S.days[4].desc).pause, 0);
 eq('Kurztag: Termin unverändert', S.days[4].lunchTarget, null);
 let sw2 = S.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: 60 }));
 let S2 = A.computeWeek(sw2, { today: '2026-12-18', mode: 'recalc', state: S.state });
 eq('Kurztag: Folgelauf Pause bleibt 0', A.parseDescription(S2.days[4].desc).pause, 0);
+
+// ---------- Projektion: Freitag gleicht die Woche aus ----------
+const day = (date, title, extra) => Object.assign({ date, title, desc: TEMPLATE, seriesTitle: SER }, extra || {});
+// Mo–Mi je 9:30, Do heute 8:00 → 36:30; Fr bekommt 3:30 ohne Pause
+let P = A.computeWeek([
+  day('2026-12-21', 'Florian 07:00-17:30'), day('2026-12-22', 'Florian 07:00-17:30'), day('2026-12-23', 'Florian 07:00-17:30'),
+  day('2026-12-24', 'Florian 07:00-16:00'), day('2026-12-25', 'Florian 07:00-16:00'),
+], { today: '2026-12-24', mode: 'recalc', state: null });
+eq('Projektion: Fr Ende 10:30', P.days[4].title, 'Florian 07:00-10:30');
+eq('Projektion: Fr Netto 3:30', A.fmtHM(P.days[4].netto), '3:30');
+eq('Projektion: Fr Woche leer', P.days[4].woche, null);
+
+// Mo–Mi je 11:00 = 33:00 → Do+Fr 7:00: Fr 0, Do wird gekürzt
+const ow = [
+  day('2026-12-21', 'Florian 07:00-19:00'), day('2026-12-22', 'Florian 07:00-19:00'), day('2026-12-23', 'Florian 07:00-19:00'),
+  day('2026-12-24', 'Florian 07:00-16:00'), day('2026-12-25', 'Florian 07:00-16:00'),
+];
+P = A.computeWeek(ow, { today: '2026-12-23', mode: 'recalc', state: null });
+eq('Fr 0 → Do gekürzt: Do 07:00-15:00', P.days[3].title, 'Florian 07:00-15:00');
+eq('Fr 0 → Fr 07:00-07:00', P.days[4].title, 'Florian 07:00-07:00');
+let P2 = A.computeWeek(P.days.map(d => ({ date: d.date, title: d.title, desc: d.desc })), { today: '2026-12-23', mode: 'recalc', state: P.state });
+eq('Projektion stabil', P2.days.map(d => d.changed), [false, false, false, false, false]);
+
+// Fr manuell auf 12:00 → bleibt, Do übernimmt den Rest (7:00 − 4:00 = 3:00, ohne Pause)
+const mw = P2.days.map(d => ({ date: d.date, title: d.title, desc: d.desc }));
+mw[4].title = 'Florian 07:00-12:00';
+let M = A.computeWeek(mw, { today: '2026-12-23', mode: 'recalc', state: P2.state });
+eq('Manuelles Ende bleibt', M.days[4].title, 'Florian 07:00-12:00');
+eq('Manuelles Ende: Do 07:00-10:00', M.days[3].title, 'Florian 07:00-10:00');
+// auch am Freitag beim Start: Start wird gesetzt, Ende bleibt
+let M2 = A.computeWeek(M.days.map(d => ({ date: d.date, title: d.title, desc: d.desc })),
+  { today: '2026-12-25', mode: 'start', startMin: T(7, 20), state: M.state });
+eq('Manuelles Ende beim Start', M2.days[4].title, 'Florian 07:20-12:00');
+// "-auto" gibt das Ende wieder frei
+const aw = M2.days.map(d => ({ date: d.date, title: d.title, desc: d.desc }));
+aw[4].title = 'Florian 07:20-auto';
+let M3 = A.computeWeek(aw, { today: '2026-12-24', mode: 'recalc', state: M2.state });
+eq('Ende wieder automatisch (Fr 4:00 + Pause)', M3.days[4].title, 'Florian 07:20-12:20');
+// Serientermin mit abweichendem Ende ohne Abgleichstand gilt als manuell
+P = A.computeWeek([day('2026-12-28', 'Florian 07:00-16:00'), day('2027-01-01', 'Florian 07:00-13:00')],
+  { today: '2026-12-28', mode: 'recalc', state: null });
+eq('Serie abweichend = manuell', P.days[1].title, 'Florian 07:00-13:00');
+
+// Letzter Termin: Do Meeting bis 18:00 → Do 10 h, Fr 6 h
+const ev = [
+  day('2026-12-21', 'Florian 07:00-16:00'), day('2026-12-22', 'Florian 07:00-16:00'), day('2026-12-23', 'Florian 07:00-16:00'),
+  day('2026-12-24', 'Florian 07:00-16:00', { lastEnd: T(18, 0) }), day('2026-12-25', 'Florian 07:00-16:00'),
+];
+P = A.computeWeek(ev, { today: '2026-12-23', mode: 'recalc', state: null });
+eq('Letzter Termin: Do bis 18:00', P.days[3].title, 'Florian 07:00-18:00');
+eq('Letzter Termin: Fr 07:00-14:00', P.days[4].title, 'Florian 07:00-14:00');
+// Fr 0 h, aber Termin bis 11:00 → Fr 4:00 (Pause 0), Do gekürzt
+const ev2 = ow.map(d => ({ ...d }));
+ev2[4].lastEnd = T(11, 0);
+P = A.computeWeek(ev2, { today: '2026-12-23', mode: 'recalc', state: null });
+eq('Termin am freien Fr: Fr 07:00-11:00', P.days[4].title, 'Florian 07:00-11:00');
+eq('Termin am freien Fr: Do 3:00', P.days[3].title, 'Florian 07:00-10:00');
+// heute beim Start: Ende nicht vor dem letzten Termin, Rest geht vom Freitag ab
+P = A.computeWeek([day('2026-12-24', 'Florian 07:00-16:00', { lastEnd: T(17, 0) }), day('2026-12-25', 'Florian 07:00-16:00')],
+  { today: '2026-12-24', mode: 'start', startMin: T(7, 0), state: { written: {}, anchors: { '2026-12-24': T(16, 0) } } });
+eq('Start mit Termin bis 17:00', P.days[0].title, 'Florian 07:00-17:00');
+eq('Start mit Termin: Do 9:00, Fr 7:00 bei Soll 16:00', A.fmtHM(P.days[1].netto), '7:00');
+// abschaltbar
+A.applySettings(Object.assign({}, FLORIAN, { EndeNachTerminen: false }));
+P = A.computeWeek(ev, { today: '2026-12-23', mode: 'recalc', state: null });
+eq('EndeNachTerminen aus', P.days[3].title, 'Florian 07:00-16:00');
+A.applySettings(FLORIAN);
+// Unterzeit: Fr bekommt den Rest auch über 8 h
+P = A.computeWeek([
+  day('2026-12-21', 'Florian 07:00-15:00'), day('2026-12-22', 'Florian 07:00-15:00'), day('2026-12-23', 'Florian 07:00-15:00'),
+  day('2026-12-24', 'Florian 07:00-15:00'), day('2026-12-25', 'Florian 07:00-16:00'),
+], { today: '2026-12-24', mode: 'recalc', state: null });
+eq('Unterzeit: Fr 12:00 h', A.fmtHM(P.days[4].netto), '12:00');
+eq('Titel ohne Ende', A.parseTitle('Florian 7:00 -'), { start: 420, end: null });
 
 // ---------- Einstellungen: Validierung ----------
 const n = A.normalizeSettings({ Arbeitstage: { Mo: 'acht' }, Pause: 'x', Rundung: '0,75' });

@@ -40,6 +40,7 @@ Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log).
 | Mittagspause im Titel | `irgendwo` | `irgendwo` = Wort steht irgendwo im Titel (z. B. „Lange Mittagspause mit Lauf“), `anfang` = Titel muss damit beginnen |
 | Rundung | `0,15,30,45` oder `15` | Startzeit wird auf diese Minuten abgerundet |
 | Tagestermin anlegen | `j` | Fehlt an einem Arbeitstag der Termin, wird er angelegt; keine Serie nötig |
+| Ende nach Terminen | `j` | Berechnetes Ende nie vor dem Ende des letzten Kalendertermins des Tages (`EndeNachTerminen`) |
 
 Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellungen und legt erst dann die geplante Aufgabe an (Anmeldung, Entsperren, Aufwachen). Bei Fehlern wird nichts gespeichert.
 

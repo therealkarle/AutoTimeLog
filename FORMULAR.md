@@ -7,7 +7,10 @@ Ganztägiger Termin je Arbeitstag im Primärkalender. Fehlt er an einem Arbeitst
 Name 07:20-16:20
 ```
 - Start setzt das Skript beim ersten PC-Start des Tages, abgerundet auf die *Rundung* (Standard :00 :10 :15 :20 :30 :40 :45 :50).
-- Ende ist ein Vorschlag (Start + Tagessoll + Pause). Tagessoll = *Stunden des Wochentags*, höchstens bis das Wochensoll erreicht ist. An einem freien Tag mit Termin gilt der längste Arbeitstag als Obergrenze. Tatsächliches Ende einfach im Titel überschreiben.
+- Ende ist ein Vorschlag (Start + Tagessoll + Pause). An einem freien Tag mit Termin gilt der längste Arbeitstag als Tagessoll.
+- Künftige Arbeitstage werden bei jedem Lauf mitgeplant: Jeder Tag bekommt sein Tagessoll, der **letzte Arbeitstag der Woche (meist Freitag) bekommt den Rest bis zum Wochensoll**, auch über 8 h bei Minusstunden. Reicht der Rest nicht (Freitag 0 h, Titel z. B. `07:00-07:00`), wird der Tag davor gekürzt, danach der davor. Fehlt der Freitagstermin (Feiertag), gleicht der Donnerstag aus. Bei geplanten Tagen steht `Netto` als Plan, `Woche`/`Rest` bleiben leer.
+- Ein berechnetes Ende liegt **nie vor dem Ende des letzten Kalendertermins** des Tages (Termine mit Uhrzeit, ohne Mittagspause, ohne abgesagte und über Mitternacht laufende). Die dadurch längere Zeit wird an den übrigen geplanten Tagen abgezogen. Abschaltbar mit *EndeNachTerminen* = nein.
+- **Manuell eingetragene Enden bleiben unverändert** (Ende weicht vom zuletzt vom Skript geschriebenen bzw. vom Ende der Serie ab). Sie zählen fest, die übrigen Tage gleichen aus. Beim Start am Morgen wird dann nur der Start gesetzt. Ende wieder dem Skript überlassen: Ende im Titel löschen oder `auto` schreiben (`Florian 07:00-` bzw. `Florian 07:00-auto`).
 - Schreibweise egal (`6:30- 17:00` wird gelesen), das Skript normalisiert auf `HH:MM-HH:MM`.
 
 ## Beschreibung

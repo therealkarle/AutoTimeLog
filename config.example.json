@@ -9,6 +9,7 @@
     "Mittagspausentermin": "Mittagspause",
     "MittagspauseImTitel": "irgendwo",
     "Rundung": "0,10,15,20,30,40,45,50",
-    "TermineAnlegen": true
+    "TermineAnlegen": true,
+    "EndeNachTerminen": true
   }
 }

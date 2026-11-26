@@ -81,6 +81,7 @@ $s = [ordered]@{
     MittagspauseImTitel = Get-AtDefault 'Einstellungen.MittagspauseImTitel' 'irgendwo'
     Rundung             = Get-AtDefault 'Einstellungen.Rundung' '0,10,15,20,30,40,45,50'
     TermineAnlegen      = [bool](Get-AtDefault 'Einstellungen.TermineAnlegen' $true)
+    EndeNachTerminen    = [bool](Get-AtDefault 'Einstellungen.EndeNachTerminen' $true)
 }
 $stdHours = @{ Mo = '8:00'; Di = '8:00'; Mi = '8:00'; Do = '8:00'; Fr = '8:00'; Sa = '0'; So = '0' }
 foreach ($d in $days) { $s.Arbeitstage[$d] = [string](Get-AtDefault "Einstellungen.Arbeitstage.$d" $stdHours[$d]) }
@@ -122,6 +123,8 @@ if (-not $Unattended) {
     $s.Rundung = Read-AtValue 'Startzeit abrunden auf Minuten (Liste oder Schritt, z. B. 15)' $s.Rundung '^\d{1,2}([,; ]+\d{1,2})*$' 'Beispiel: 0,15,30,45 oder 15'
     $ja = Read-AtValue 'Tagestermin an Arbeitstagen automatisch anlegen? (j/n)' $(if ($s.TermineAnlegen) { 'j' } else { 'n' }) '^[jJnN]'
     $s.TermineAnlegen = $ja -match '^[jJ]'
+    $ja = Read-AtValue 'Ende nie vor dem Ende des letzten Kalendertermins des Tages? (j/n)' $(if ($s.EndeNachTerminen) { 'j' } else { 'n' }) '^[jJnN]'
+    $s.EndeNachTerminen = $ja -match '^[jJ]'
 }
 if (-not $s.Wochensoll) { $s.Remove('Wochensoll') }
 
