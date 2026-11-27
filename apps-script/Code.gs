@@ -27,8 +27,9 @@
  * Wurden seit dem letzten Lauf beide geändert, gilt die neuere Änderung (getLastUpdated).
  *
  * Wochenplan: Künftige Arbeitstage bekommen Ende und Netto mit ihrem Tagessoll, der letzte Arbeitstag
- * den Rest bis zum Wochensoll (bei 0 wird der Tag davor gekürzt). Manuell geänderte Enden bleiben,
- * berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
+ * den Rest bis zum Wochensoll (bei 0 wird der Tag davor gekürzt). Enden werden immer neu berechnet,
+ * außer mit "*" vor der Uhrzeit ("Name 07:00-*15:00"). "*" vor dem Start ("Name *07:30-…") hält den Start
+ * auch beim PC-Start fest. Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
  */
 
 /**
@@ -233,22 +234,25 @@ function roundDownGrid(minOfDay) {
 }
 
 /**
- * "Florian 6:30- 17:00" → {start:390, end:1020} oder null.
- * "Florian 07:00-" bzw. "Florian 07:00-auto" → {start:420, end:null} (Ende berechnet wieder das Skript).
+ * "Florian 6:30- 17:00" → {start:390, end:1020, fixStart:false, fixEnd:false} oder null.
+ * "*" vor einer Uhrzeit fixiert sie: "Florian *07:00-*15:00" → fixStart und fixEnd true.
+ * "Florian 07:00-" bzw. "Florian 07:00-auto" → {start:420, end:null} (Ende berechnet das Skript).
  */
 function parseTitle(title) {
-  var t = String(title || ''), m = t.match(/(\d{1,2})[:.](\d{2})\s*-\s*(\d{1,2})[:.](\d{2})/);
+  var t = String(title || ''), m = t.match(/(\*?)\s*(\d{1,2})[:.](\d{2})\s*-\s*(\*?)\s*(\d{1,2})[:.](\d{2})/);
   if (m) return {
-    start: parseInt(m[1], 10) * 60 + parseInt(m[2], 10),
-    end: parseInt(m[3], 10) * 60 + parseInt(m[4], 10)
+    start: parseInt(m[2], 10) * 60 + parseInt(m[3], 10),
+    end: parseInt(m[5], 10) * 60 + parseInt(m[6], 10),
+    fixStart: !!m[1], fixEnd: !!m[4]
   };
-  m = t.match(/(\d{1,2})[:.](\d{2})\s*-\s*(auto)?\s*$/i);
-  if (m) return { start: parseInt(m[1], 10) * 60 + parseInt(m[2], 10), end: null };
+  m = t.match(/(\*?)\s*(\d{1,2})[:.](\d{2})\s*-\s*(auto)?\s*$/i);
+  if (m) return { start: parseInt(m[2], 10) * 60 + parseInt(m[3], 10), end: null, fixStart: !!m[1], fixEnd: false };
   return null;
 }
 
-function renderTitle(start, end) {
-  return CONFIG.TITLE_PREFIX + ' ' + fmtClock(start) + '-' + fmtClock(end);
+/** Titel schreiben; fixierte Uhrzeiten behalten ihr "*". */
+function renderTitle(start, end, fixStart, fixEnd) {
+  return CONFIG.TITLE_PREFIX + ' ' + (fixStart ? '*' : '') + fmtClock(start) + '-' + (fixEnd ? '*' : '') + fmtClock(end);
 }
 
 /**
@@ -390,11 +394,10 @@ function forcePause_(source, descPause, lunch, lunchNewer) {
 
 /**
  * Woche berechnen.
- * days:  [{date, title, desc, lunch, updated, lunchUpdated, lastEnd, seriesTitle}] Mo–So (nur vorhandene Termine), aufsteigend
+ * days:  [{date, title, desc, lunch, updated, lunchUpdated, lastEnd}] Mo–So (nur vorhandene Termine), aufsteigend
  *        lunch = Dauer des Mittagspausentermins in Minuten oder null
  *        updated/lunchUpdated = letzte Änderung von Tages- bzw. Mittagspausentermin (ms, optional)
  *        lastEnd = Ende des letzten Kalendertermins des Tages (Minuten des Tages, optional)
- *        seriesTitle = Titel der Serie, falls der Tagestermin zu einer Serie gehört (optional)
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state,
  *         lunchSource: 'lunch'|'day'|'newest' (optional, nur für Tage nach today)}
  * → {days:[{date, title, desc, changed, info}], state}
@@ -402,12 +405,13 @@ function forcePause_(source, descPause, lunch, lunchNewer) {
  * Geplante Tage (heute beim Start und alle künftigen Arbeitstage) bekommen Ende und Netto so,
  * als würde an jedem Tag das Tagessoll gearbeitet. Der letzte geplante Tag gleicht die Differenz
  * zum Wochensoll aus; reicht er nicht (0 h), wird der Tag davor gekürzt usw.
- * Manuell eingetragene Enden bleiben stehen und zählen fest. Ein berechnetes Ende liegt nie vor dem
+ * Mit "*" fixierte Enden bleiben stehen und zählen fest, alle anderen werden neu berechnet. Ein mit "*"
+ * fixierter Start ersetzt beim PC-Start die gemeldete Uhrzeit. Ein berechnetes Ende liegt nie vor dem
  * Ende des letzten Termins des Tages (END_AFTER_EVENTS); der Mehraufwand wird ebenfalls ausgeglichen.
  */
 function computeWeek(days, opts) {
   var st = opts.state || {};
-  var pauseState = st.pauses || {}, endState = st.ends || {}, manualState = st.manual || {};
+  var pauseState = st.pauses || {};
   var parsed = days.map(function (d) {
     var p = parseDescription(d.desc);
     return { date: d.date, title: d.title, desc: d.desc, p: p, t: parseTitle(d.title) };
@@ -426,7 +430,10 @@ function computeWeek(days, opts) {
     var forced = x.date > opts.today ? forcePause_(opts.lunchSource, x.p.pause, lunch, lunchNewer) : null;
     if (forced) pk = forced;
     var plan = CONFIG.PLAN[dowIdx(x.date)], kind, planMin = 0, start = null;
-    if (isToday && opts.mode === 'start') { kind = 'plan'; planMin = plan > 0 ? plan : maxPlan; start = opts.startMin; }
+    if (isToday && opts.mode === 'start') {
+      kind = 'plan'; planMin = plan > 0 ? plan : maxPlan;
+      start = (x.t && x.t.fixStart) ? x.t.start : opts.startMin;
+    }
     else if (isPast || isToday) kind = 'actual';
     else if (x.t && plan > 0) { kind = 'plan'; planMin = plan; start = x.t.start; }
     else kind = 'future';
@@ -435,7 +442,7 @@ function computeWeek(days, opts) {
                base: lunch !== null ? lunch : CONFIG.LUNCH, soll: res.soll[i],
                abzug: x.p.abzug || 0, zusatz: x.p.zusatz || 0,
                lastEnd: (CONFIG.END_AFTER_EVENTS && le !== undefined && le !== null) ? le : null };
-    if (kind === 'plan') it.manual = isManualEnd_(x, days[i].seriesTitle, endState, manualState);
+    if (kind === 'plan') it.manual = !!(x.t && x.t.fixEnd && x.t.end !== null);
     return it;
   });
 
@@ -466,7 +473,7 @@ function computeWeek(days, opts) {
   }
 
   // 3) Ausgabe
-  var cum = 0, out = [], written = {}, pauses = {}, ends = {}, manual = {};
+  var cum = 0, out = [], written = {}, pauses = {};
   for (var n = 0; n < items.length; n++) {
     var it = items[n], x = it.x, soll = it.soll;
     var f = { pause: x.p.pause, netto: null, woche: null, rest: null, soll: soll,
@@ -476,12 +483,12 @@ function computeWeek(days, opts) {
     if (it.kind === 'plan') {
       var r = result[it.i];
       f.pause = r.pause; f.netto = r.netto;
-      title = renderTitle(it.start, r.end);
-      if (it.manual) manual[x.date] = true; else ends[x.date] = r.end;
+      var fixStart = !!(x.t && x.t.fixStart);
+      title = renderTitle(it.start, r.end, fixStart, it.manual);
       if (x.date === opts.today) { cum += f.netto; f.woche = cum; f.rest = soll - cum; }
-      info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + ', ' : 'Plan ') + 'Netto ' + fmtHM(f.netto) +
-             ', Pause ' + f.pause + ' min, Ende ' + fmtClock(r.end) +
-             (it.manual ? ' (manuell)' : r.bumped ? ' (letzter Termin)' : '');
+      info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + (fixStart ? ' (fest)' : '') + ', ' : 'Plan ') +
+             'Netto ' + fmtHM(f.netto) + ', Pause ' + f.pause + ' min, Ende ' + fmtClock(r.end) +
+             (it.manual ? ' (fest)' : r.bumped ? ' (letzter Termin)' : '');
     } else if (it.kind === 'actual') {
       if (!x.t || x.t.end === null) {
         info = 'Titel ohne Uhrzeiten, übersprungen';
@@ -492,7 +499,7 @@ function computeWeek(days, opts) {
       f.pause = a.pause; f.netto = a.netto;
       cum += f.netto;
       f.woche = cum; f.rest = soll - cum;
-      title = renderTitle(x.t.start, x.t.end);
+      title = renderTitle(x.t.start, x.t.end, x.t.fixStart, x.t.fixEnd);
       info = 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
     } else {
       // Zukunft ohne Plan (freier Tag): nur Soll nachführen, Ist-Felder leer lassen
@@ -513,20 +520,8 @@ function computeWeek(days, opts) {
                lunchTarget: lunchTarget, pause: f.pause, lunch: lunch,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
-  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, ends: ends, manual: manual },
+  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses },
            sollChanged: res.changed };
-}
-
-/**
- * Ende manuell eingetragen? Vergleich mit dem zuletzt vom Skript geschriebenen Ende, sonst mit der Serie.
- * Einmal manuell bleibt manuell, bis das Ende im Titel entfernt wird ("Name 07:00-" oder "Name 07:00-auto").
- */
-function isManualEnd_(x, seriesTitle, endState, manualState) {
-  if (!x.t || x.t.end === null) return false;
-  if (manualState[x.date]) return true;
-  if (endState.hasOwnProperty(x.date)) return x.t.end !== endState[x.date];
-  if (seriesTitle) { var s = parseTitle(seriesTitle); return !!s && s.end !== null && s.end !== x.t.end; }
-  return !(x.t.start === 0 && x.t.end === 0); // Einzeltermin: nur der leere Platzhalter gilt als nicht manuell
 }
 
 /**
@@ -557,7 +552,7 @@ function planDay_(it, tagSoll) {
   return { end: end, pause: pause, netto: end - it.start - pause - it.abzug + it.zusatz, bumped: bumped };
 }
 
-/** Geplanter Tag mit manuellem Ende: Netto aus Start und eingetragenem Ende. */
+/** Geplanter Tag mit fixiertem Ende ("*"): Netto aus Start und eingetragenem Ende. */
 function manualNetto_(it) {
   var gross = it.x.t.end - it.start;
   var pause = (it.pk.explicit && it.pk.v !== null) ? it.pk.v : ((gross - it.base >= CONFIG.LUNCH_MIN_TAGSOLL) ? it.base : 0);
@@ -696,11 +691,6 @@ function countsAsLastEvent(type, declined, sameDay, endMin) {
   return CONFIG.EVENTS_UNTIL === null || endMin <= CONFIG.EVENTS_UNTIL;
 }
 
-/** Titel der Serie, zu der der Tagestermin gehört, sonst null. */
-function seriesTitle_(ev) {
-  try { return ev.isRecurringEvent() ? ev.getEventSeries().getTitle() : null; } catch (e) { return null; }
-}
-
 function eventForDate_(cal, dateStr) { return dayEvents_(cal, dateStr).main; }
 
 function durMin_(ev) { return Math.round((ev.getEndTime().getTime() - ev.getStartTime().getTime()) / 60000); }
@@ -713,7 +703,7 @@ function loadWeek_(cal, monday) {
                         updated: ev.getLastUpdated().getTime(),
                         lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null,
                         lunchUpdated: d.lunch ? d.lunch.getLastUpdated().getTime() : null,
-                        lastEnd: d.lastEnd, seriesTitle: seriesTitle_(ev) });
+                        lastEnd: d.lastEnd });
   }
   return list;
 }
@@ -796,6 +786,8 @@ function startDay_(date, trigger) {
 
   var week = processWeek_(cal, monday, today, 'start', startMin);
   props.setProperty('lastStartDate', today);
+  // mit "*" fixierter Start ersetzt die gemeldete Uhrzeit
+  week.forEach(function (d) { var t = d.date === today ? parseTitle(d.title) : null; if (t && t.fixStart) startMin = t.start; });
   return { ok: true, status: 'started', created: created, date: today, trigger: trigger,
            raw: fmtClock(raw), start: fmtClock(startMin), week: week, previousWeek: prev };
 }
