@@ -10,6 +10,7 @@ Setzt beim ersten PC-Start des Tages die Startzeit im eigenen Zeiterfassungsterm
 | `Start-AutoTiming.ps1` | PC | Meldet den ersten PC-Start des Tages |
 | `Update-AutoTiming.ps1` | PC | Woche neu berechnen (manuell oder mit `-Geplant` durch die Aufgabenplanung) |
 | `Einrichten-Aktualisierung.bat` / `.ps1` | PC | Geplante Aufgabe für die tägliche Neuberechnung zu festen Uhrzeiten |
+| `Kalender-Aktualisieren.bat` | PC | Laufende Woche sofort neu berechnen (Doppelklick), optional Datum als Argument für eine andere Woche |
 | `AutoTiming.Common.ps1` | PC | Gemeinsame Funktionen |
 | `config.example.json` | Verteilordner | Organisationsvorlage mit Standardwerten für den Assistenten |
 | `apps-script/test.js` | Entwicklung | Test der Rechenlogik: `node apps-script/test.js` |
@@ -35,7 +36,8 @@ Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log).
 | Stunden je Wochentag | Mo–Mi `8:00`, Do `4:00`, Fr `0` | Tagessoll; `0` = frei, `4:00` = halber Tag |
 | Wochensoll | leer | Standard = Summe der Tage; abweichend z. B. `38,5` |
 | Standardpause | `30` | Pause in Minuten, wenn kein Mittagspausentermin existiert |
-| Pause ab Tagessoll | `6:00` | Kürzere Tage ohne Pause (Halbtage) |
+| Pause ab Tagessoll | `6:00` | Kürzere Tage ohne Pause (Halbtage); gilt, solange *Mittagspause um* nicht gesetzt ist |
+| Mittagspause um | `12:00`, `termin`, `termin 12:00` oder `-` | Pause nach Uhrzeit statt nach Tagessoll: Endet der Tag vor der Mittagspause, gibt es keine (`PauseUm`). `termin` = Beginn des Mittagspausentermins des Tages, ohne Termin gilt die Stundenregel bzw. die angehängte Uhrzeit. `-` = aus |
 | Mittagspausentermin | `Mittagspause` | Titel des Kalendertermins, dessen Dauer die Pause vorgibt; `-` = aus |
 | Mittagspause im Titel | `irgendwo` | `irgendwo` = Wort steht irgendwo im Titel (z. B. „Lange Mittagspause mit Lauf“), `anfang` = Titel muss damit beginnen |
 | Rundung | `0,15,30,45` oder `15` | Startzeit wird auf diese Minuten abgerundet |

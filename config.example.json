@@ -6,6 +6,7 @@
     "Arbeitstage": { "Mo": "8:00", "Di": "8:00", "Mi": "8:00", "Do": "8:00", "Fr": "8:00", "Sa": "0", "So": "0" },
     "Pause": 60,
     "PauseAbTagessoll": "6:00",
+    "PauseUm": "",
     "Mittagspausentermin": "Mittagspause",
     "MittagspauseImTitel": "irgendwo",
     "Rundung": "0,10,15,20,30,40,45,50",

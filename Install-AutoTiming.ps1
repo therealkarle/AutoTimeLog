@@ -77,6 +77,7 @@ $s = [ordered]@{
     Wochensoll          = Get-AtDefault 'Einstellungen.Wochensoll' ''
     Pause               = Get-AtDefault 'Einstellungen.Pause' 60
     PauseAbTagessoll    = Get-AtDefault 'Einstellungen.PauseAbTagessoll' '6:00'
+    PauseUm             = [string](Get-AtDefault 'Einstellungen.PauseUm' '')
     Mittagspausentermin = Get-AtDefault 'Einstellungen.Mittagspausentermin' 'Mittagspause'
     MittagspauseImTitel = Get-AtDefault 'Einstellungen.MittagspauseImTitel' 'irgendwo'
     Rundung             = Get-AtDefault 'Einstellungen.Rundung' '0,10,15,20,30,40,45,50'
@@ -117,7 +118,13 @@ if (-not $Unattended) {
     Write-Host "  Summe: $sumText h"
     $s.Wochensoll = Read-AtValue "Wochensoll, falls abweichend von $sumText (leer = Summe)" $s.Wochensoll '^$|^\d{1,2}([:.,]\d{1,2})?$' 'Beispiel: 38,5 oder 38:30'
     $s.Pause = [int](Read-AtValue 'Standardpause in Minuten (ohne Mittagspausentermin)' $s.Pause '^\d{1,3}$' 'Minuten als Zahl.')
-    $s.PauseAbTagessoll = Read-AtValue 'Pause erst ab Tagessoll von (Stunden)' $s.PauseAbTagessoll $hourPattern 'Beispiel: 6:00'
+    Write-Host 'Pause nach Uhrzeit: Wer vor der Mittagspause fertig ist, hat keine Pause.'
+    Write-Host '  hh:mm = feste Uhrzeit, termin = Beginn des Mittagspausentermins, termin 12:00 = Termin, sonst 12:00, - = nach Tagessoll'
+    $pu = Read-AtValue 'Mittagspause um' $(if ($s.PauseUm) { $s.PauseUm } else { '-' }) '^(-|\d{1,2}:\d{2}|termin([ ,]+\d{1,2}:\d{2})?)$' 'Beispiele: 12:00, termin, termin 12:00, -'
+    $s.PauseUm = if ($pu -eq '-') { '' } else { $pu }
+    if (-not $s.PauseUm -or $s.PauseUm -match '^termin$') {
+        $s.PauseAbTagessoll = Read-AtValue 'Pause erst ab Tagessoll von (Stunden)' $s.PauseAbTagessoll $hourPattern 'Beispiel: 6:00'
+    }
     $s.Mittagspausentermin = Read-AtValue 'Titel des Mittagspausentermins im Kalender ("-" = nicht verwenden)' $s.Mittagspausentermin
     if ($s.Mittagspausentermin -eq '-') { $s.Mittagspausentermin = '' }
     else { $s.MittagspauseImTitel = Read-AtValue 'Mittagspausentermin erkennen: irgendwo im Titel oder nur am Titelanfang? (irgendwo/anfang)' $s.MittagspauseImTitel '^(irgendwo|anfang)$' 'irgendwo oder anfang' }
@@ -154,7 +161,7 @@ New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 if ((Resolve-Path $PSScriptRoot).Path -ne (Resolve-Path $installDir).Path) {
     foreach ($f in 'AutoTiming.Common.ps1', 'Start-AutoTiming.ps1', 'Update-AutoTiming.ps1', 'Install-AutoTiming.ps1',
                    'Abgleich-Mittagspause.ps1', 'Abgleich-Mittagspause.bat',
-                   'Einrichten-Aktualisierung.ps1', 'Einrichten-Aktualisierung.bat') {
+                   'Einrichten-Aktualisierung.ps1', 'Einrichten-Aktualisierung.bat', 'Kalender-Aktualisieren.bat') {
         Copy-Item (Join-Path $PSScriptRoot $f) $installDir -Force
     }
     Get-ChildItem $installDir -Filter *.ps1 | Unblock-File

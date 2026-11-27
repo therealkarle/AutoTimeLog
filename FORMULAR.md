@@ -12,7 +12,17 @@ Name 07:20-16:20
 - Ein berechnetes Ende liegt **nie vor dem Ende des letzten Kalendertermins** des Tages (Termine mit Uhrzeit, die spätestens um *TermineBis* enden, Standard 18:00; nicht gezählt werden Mittagspause, Abwesenheiten, Arbeitsort-Einträge, abgesagte und über Mitternacht laufende Termine). Die dadurch längere Zeit wird an den übrigen geplanten Tagen abgezogen. Abschaltbar mit *EndeNachTerminen* = nein.
 - **Enden werden bei jedem Lauf neu berechnet**, auch wenn sie von Hand geändert wurden. Ein Ende bleibt nur stehen, wenn ein `*` davor steht: `Florian 07:00-*15:00`. Es zählt dann fest, die übrigen Tage gleichen aus. Beim Start am Morgen wird nur der Start gesetzt. Stern entfernen gibt das Ende wieder frei.
 - **Startzeit fixieren** funktioniert genauso: `Florian *07:30-16:00` behält den Start 07:30, auch wenn der PC später eingeschaltet wird (z. B. Arbeitsbeginn unterwegs). Das Ende wird ab 07:30 berechnet. Beides kombinierbar: `Florian *07:30-*15:00`.
-- Das `*` bleibt beim Normalisieren des Titels erhalten. Vergangene Tage werden ohnehin nicht umgerechnet, dort ist der Stern ohne Wirkung.
+- **Früheste und späteste Uhrzeit mit `>` und `<`** direkt vor der Uhrzeit:
+
+  | Titel | Wirkung |
+  |---|---|
+  | `Florian 06:45-<12:20` | Ende spätestens 12:20 |
+  | `Florian 07:00->15:00` | Ende frühestens 15:00 |
+  | `Florian >07:00-16:00` | Start frühestens 07:00 (PC-Start 06:30 → Start 07:00) |
+  | `Florian <08:00-16:00` | Start spätestens 08:00 (PC-Start 08:30 → Start 08:00) |
+
+  Greift die Grenze, steht sie mit Vorzeichen als Uhrzeit im Titel (`<12:20`). Greift sie nicht, schreibt das Skript die berechnete Uhrzeit und hängt die Grenze an: `Florian 07:00-11:45<12:20`. Beide Grenzen gehen auch zusammen: `16:00>15:00<17:00`. Durch eine Grenze verschobene Stunden gleichen die übrigen Tage aus. `<` geht vor dem letzten Kalendertermin und vor `>`. Grenze entfernen: Vorzeichen bzw. angehängten Teil löschen.
+- `*`, `>` und `<` bleiben beim Normalisieren des Titels erhalten. Vergangene Tage werden nicht umgerechnet, dort zählt die eingetragene Uhrzeit (bei `11:45<12:20` also 11:45).
 - Schreibweise egal (`6:30- 17:00` wird gelesen), das Skript normalisiert auf `HH:MM-HH:MM`.
 
 ## Beschreibung
@@ -31,7 +41,7 @@ Freitext-Notizen ab hier
 
 | Feld | Wer pflegt | Bedeutung |
 |---|---|---|
-| `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe = Dauer des Mittagspausentermins des Tages, ohne Termin die *Standardpause*, bei Tagessoll unter *Pause ab Tagessoll* 0. Auch `1:15 h` erlaubt. |
+| `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe = Dauer des Mittagspausentermins des Tages, ohne Termin die *Standardpause*, bei Tagessoll unter *Pause ab Tagessoll* 0 (mit *Mittagspause um*: 0, wenn der Tag vor der Mittagspause endet). Auch `1:15 h` erlaubt. |
 | `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
 | `Woche` vor `/` | Skript | Kumuliert Montag bis einschließlich dieses Tages |
 | `Woche` hinter `/` | Nutzer | Wochensoll (siehe unten) |
@@ -46,6 +56,23 @@ Freitext-Notizen ab hier
 - `Pause` im Tagestermin ändern → das Ende des Mittagspausentermins wird angepasst (Beginn bleibt). Bei `Pause: 0` bleibt der Termin unverändert.
 - Wurden seit dem letzten Lauf beide geändert, gilt die zuletzt gespeicherte Änderung (Änderungszeitpunkt der beiden Termine).
 - Tage vor Einführung dieser Regel (vergangene Tage ohne Abgleichstand) werden nicht rückwirkend geändert.
+- Der Mittagspausentermin zählt nie als letzter Termin des Tages (siehe Titel).
+
+## Pause nach Uhrzeit (Mittagspause um)
+Statt *Pause ab Tagessoll* kann die Uhrzeit der Mittagspause entscheiden (Einstellung `PauseUm`):
+
+| `PauseUm` | Uhrzeit der Mittagspause |
+|---|---|
+| `12:00` | fest 12:00 |
+| `termin` | Beginn des Mittagspausentermins des Tages; ohne Termin gilt *Pause ab Tagessoll* |
+| `termin 12:00` | Beginn des Mittagspausentermins, ohne Termin 12:00 |
+| leer oder `-` | aus, es gilt *Pause ab Tagessoll* |
+
+- **Endet der Tag spätestens zu Beginn der Mittagspause, gibt es keine Pause.** Beispiel `PauseUm: 12:00`, Halbtag 4 h: Start 07:00 → Ende 11:00 ohne Pause; Start 09:00 → Ende 14:00 mit 60 min Pause.
+- Beginnt der Tag erst nach der Mittagspause, gibt es ebenfalls keine.
+- Endet der Tag mitten in der Mittagspause (z. B. `<12:30` bei Pause 12:00–13:00), zählt nur der Teil bis zum Ende (30 min).
+- Die Länge der Pause bleibt wie bisher: Dauer des Mittagspausentermins, sonst *Standardpause*.
+- Gilt für geplante und vergangene Tage. Eine im Formular von Hand eingetragene `Pause` bleibt immer stehen; eine geänderte Termindauer ändert nur die Länge.
 
 ## Wochensoll ändern
 - Standard: Summe der *Stunden aller Wochentage* (5 × 8:00 = 40:00) oder der feste *Wochensoll*.
