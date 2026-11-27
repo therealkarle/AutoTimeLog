@@ -437,6 +437,23 @@ P = A.computeWeek(withLunch('Florian 07:00-<11:30', { lunch: 45, lunchStart: T(1
 eq('PauseUm termin: Termin geändert, Ende davor', P.days[3].pause, 0);
 A.applySettings(FLORIAN);
 
+// ---------- Aktualisieren plant das heutige Ende neu (Fall 27.11.2026) ----------
+A.applySettings(Object.assign({}, FLORIAN, { PauseUm: 'termin' }));
+// Mo–Do ohne Pause zusammen 35:25 h
+const P0 = { desc: TEMPLATE.replace('Pause: 60 min', 'Pause: 0 min') };
+const tw = (frTitle) => [
+  day('2026-11-23', 'Florian 07:00-16:00', P0), day('2026-11-24', 'Florian 07:00-15:00', P0),
+  day('2026-11-25', 'Florian 07:00-16:00', P0), day('2026-11-26', 'Florian 07:00-16:25', P0),
+  day('2026-11-27', frTitle, { lunch: 60, lunchStart: T(12, 0), lastEnd: T(9, 55) }),
+];
+const TW = (frTitle, nowMin) => A.computeWeek(tw(frTitle), { today: '2026-11-27', mode: 'recalc', nowMin, state: null }).days[4];
+eq('Heute vor Ende: Ende neu (Rest 4:35, keine Pause)', TW('Florian 06:45-12:20', T(9, 0)).title, 'Florian 06:45-11:20');
+eq('Heute vor Ende: Rest 0', A.fmtHM(TW('Florian 06:45-12:20', T(9, 0)).rest), '0:00');
+eq('Heute nach Ende: Ist bleibt', TW('Florian 06:45-12:20', T(12, 30)).title, 'Florian 06:45-12:20');
+eq('Heute mit Stern: Ende bleibt', TW('Florian 06:45-*12:20', T(9, 0)).title, 'Florian 06:45-*12:20');
+eq('Heute ohne Uhrzeit (Test/alt): Ist bleibt', TW('Florian 06:45-12:20', undefined).title, 'Florian 06:45-12:20');
+A.applySettings(FLORIAN);
+
 // Wochensoll explizit (z. B. 38,5 h bei 5 × 8 h Plan)
 A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
 eq('Wochensoll explizit', A.fmtHM(A.defaultWeekSoll()), '38:30');

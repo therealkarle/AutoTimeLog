@@ -34,6 +34,8 @@
  * auch beim PC-Start fest. ">" bzw. "<" vor einer Uhrzeit setzt ein frühestes bzw. spätestes Ende/Start
  * ("Name 06:45-<12:20"); greift die Grenze nicht, steht sie hinter der berechneten Zeit ("11:45<12:20").
  * Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
+ * Beim Aktualisieren (recalc) wird auch das heutige Ende neu geplant, solange die aktuelle Uhrzeit
+ * davor liegt und es nicht mit "*" fixiert ist; danach zählt der Tag als Ist.
  */
 
 /**
@@ -469,6 +471,7 @@ function forcePause_(source, descPause, lunch, lunchNewer) {
  *        updated/lunchUpdated = letzte Änderung von Tages- bzw. Mittagspausentermin (ms, optional)
  *        lastEnd = Ende des letzten Kalendertermins des Tages (Minuten des Tages, optional)
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state,
+ *         nowMin: aktuelle Uhrzeit in Minuten (bei recalc: heute planen, solange sie vor dem Ende liegt),
  *         lunchSource: 'lunch'|'day'|'newest' (optional, nur für Tage nach today)}
  * → {days:[{date, title, desc, changed, info}], state}
  *
@@ -503,6 +506,10 @@ function computeWeek(days, opts) {
     if (isToday && opts.mode === 'start') {
       kind = 'plan'; planMin = plan > 0 ? plan : maxPlan;
       start = !x.t ? opts.startMin : x.t.fixStart ? x.t.start : clamp_(opts.startMin, x.t.minStart, x.t.maxStart);
+    }
+    else if (isToday && x.t && opts.mode === 'recalc' && openToday_(x.t, opts.nowMin)) {
+      // heute beim Aktualisieren: Ende neu planen, solange es nicht fixiert und noch nicht erreicht ist
+      kind = 'plan'; planMin = plan > 0 ? plan : maxPlan; start = x.t.start;
     }
     else if (isPast || isToday) kind = 'actual';
     else if (x.t && plan > 0) { kind = 'plan'; planMin = plan; start = x.t.start; }
@@ -631,6 +638,16 @@ function planDay_(it, tagSoll) {
   if (it.maxEnd !== null && it.maxEnd !== undefined && end > it.maxEnd) { end = Math.max(it.maxEnd, it.start); bumped = 'spätestens'; }
   if (bumped && !fixedPause) pause = autoPause_(it, it.start, end);
   return { end: end, pause: pause, netto: end - it.start - pause - it.abzug + it.zusatz, bumped: bumped };
+}
+
+/**
+ * Heutiges Ende beim Aktualisieren noch offen? Nicht bei "*"-fixiertem Ende und nicht, wenn die
+ * aktuelle Uhrzeit (nowMin) das eingetragene Ende erreicht hat (dann gilt der Tag als Ist).
+ */
+function openToday_(t, nowMin) {
+  if (nowMin === undefined || nowMin === null) return false;
+  if (t.fixEnd && t.end !== null) return false;
+  return t.end === null || nowMin < t.end;
 }
 
 /** Geplanter Tag mit fixiertem Ende ("*"): Netto aus Start und eingetragenem Ende. */
@@ -841,7 +858,7 @@ function processWeek_(cal, monday, today, mode, startMin, extra) {
   extra = extra || {};
   var week = loadWeek_(cal, monday);
   var result = computeWeek(week, { today: today, mode: mode, startMin: startMin, state: loadState_(monday),
-                                   lunchSource: extra.lunchSource || null });
+                                   lunchSource: extra.lunchSource || null, nowMin: clockMin_(new Date()) });
   var summary = [];
   for (var i = 0; i < result.days.length; i++) {
     var r = result.days[i], ev = week[i].ev;

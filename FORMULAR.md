@@ -84,6 +84,7 @@ Statt *Pause ab Tagessoll* kann die Uhrzeit der Mittagspause entscheiden (Einste
 ## Wann wird gerechnet
 - Beim ersten PC-Start des Tages (Anmeldung, Entsperren, Aufwachen): Vortage der Woche (Mo–So) werden nachgerechnet, heute wird gesetzt. Am ersten Arbeitstag der Woche wird zusätzlich die Vorwoche abgeschlossen.
 - Jederzeit manuell: `%LOCALAPPDATA%/AutoTiming/Update-AutoTiming.ps1` (aktuelle Woche) oder mit `-Week 2026-11-23`.
+- Beim Aktualisieren (manuell oder geplant) wird auch das Ende von heute neu geplant, solange die aktuelle Uhrzeit vor dem eingetragenen Ende liegt und kein `*` davor steht. Ist das Ende erreicht, zählt der Tag als Ist und bleibt stehen.
 
 ## Beispiele
 - Zahnarzt 2 h, 30 min Pause: `Pause: 30 min`, `Abzug: 120 min`, Notiz `Zahnarzt`.
