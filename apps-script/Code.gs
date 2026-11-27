@@ -315,7 +315,7 @@ function renderSlot_(v, fix, min, max) {
 /** Titel schreiben; Markierungen (*, >, <) aus dem gelesenen Titel t bleiben erhalten. */
 function renderTitle(start, end, t) {
   t = t || {};
-  return CONFIG.TITLE_PREFIX + ' ' + renderSlot_(start, t.fixStart, t.minStart, t.maxStart) + '-' +
+  return CONFIG.TITLE_PREFIX + ' ' + renderSlot_(start, t.fixStart, t.minStart, t.maxStart) + ' - ' +
          renderSlot_(end, t.fixEnd, t.minEnd, t.maxEnd);
 }
 
@@ -933,7 +933,7 @@ function createDayEvent_(cal, dateStr) {
   var day = Utilities.parseDate(dateStr + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
   var desc = renderDescription({ pause: null, netto: null, woche: null, rest: null, soll: defaultWeekSoll(),
                                  abzug: 0, zusatz: 0, notes: '' });
-  return cal.createAllDayEvent(CONFIG.TITLE_PREFIX + ' 00:00-00:00', day, { description: desc });
+  return cal.createAllDayEvent(CONFIG.TITLE_PREFIX + ' 00:00 - 00:00', day, { description: desc });
 }
 
 function recalc_(weekDate) {
