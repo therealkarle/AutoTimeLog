@@ -46,7 +46,7 @@ Freitext-Notizen ab hier
 
 | Feld | Wer pflegt | Bedeutung |
 |---|---|---|
-| `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe = Dauer des Mittagspausentermins des Tages, ohne Termin die *Standardpause*, bei Tagessoll unter *Pause ab Tagessoll* 0 (mit *Mittagspause um*: 0, wenn der Tag vor der Mittagspause endet). Auch `1:15 h` erlaubt. |
+| `Pause` | Skript, änderbar | Tatsächliche Pause in Minuten. `%60` = vom Skript berechnet (an geplanten und freien Tagen), wird neu gerechnet; ohne `%` von Hand gesetzt, bleibt stehen; `*60` immer fest (siehe unten). Vorgabe = Dauer des Mittagspausentermins des Tages, ohne Termin die *Standardpause*, bei Tagessoll unter *Pause ab Tagessoll* 0 (mit *Mittagspause um*: 0, wenn der Tag vor der Mittagspause endet). Auch `1:15 h` erlaubt. |
 | `Netto` | Skript, Anweisung möglich | Ende − Start − Pause − Abzug + Zusatz (siehe unten) |
 | `Woche` vor `/` | Skript | Kumuliert Montag bis einschließlich dieses Tages |
 | `Woche` hinter `/` | Nutzer | Wochensoll (siehe unten) |
@@ -94,7 +94,20 @@ Statt *Pause ab Tagessoll* kann die Uhrzeit der Mittagspause entscheiden (Einste
 - Beginnt der Tag erst nach der Mittagspause, gibt es ebenfalls keine.
 - Endet der Tag mitten in der Mittagspause (z. B. `<12:30` bei Pause 12:00–13:00), zählt nur der Teil bis zum Ende (30 min).
 - Die Länge der Pause bleibt wie bisher: Dauer des Mittagspausentermins, sonst *Standardpause*.
-- Gilt für geplante und vergangene Tage. Eine im Formular von Hand eingetragene `Pause` bleibt immer stehen; eine geänderte Termindauer ändert nur die Länge.
+- Gilt für geplante und vergangene Tage. Eine von Hand gesetzte `Pause` (ohne `%`) bleibt stehen; eine berechnete (`%`) entfällt, wenn der Tag vor der Mittagspause endet.
+
+## Pause mit `%` und `*`
+Gleiche Logik wie beim Ende im Titel:
+
+| Eintrag | Wirkung |
+|---|---|
+| `Pause: %60 min` | Vom Skript berechnet, wird bei jedem Lauf neu gerechnet (z. B. 0, wenn der Tag vor der Mittagspause endet). |
+| `Pause: 30 min` | Von Hand gesetzt: Wert geändert oder `%` entfernt. Bleibt stehen, der Mittagspausentermin wird auf die Dauer angepasst. |
+| `Pause: *30 min` | Immer fest. |
+
+- Zurück zur Berechnung: `%` wieder davor schreiben.
+- Ist-Tage zeigen kein `%`, eine berechnete Pause wird dort trotzdem weiter berechnet.
+- Wird der Mittagspausentermin geändert, übernimmt eine von Hand gesetzte Pause seine Dauer; eine berechnete rechnet mit der neuen Dauer.
 
 ## Wochensoll ändern
 - Standard: Summe der *Stunden aller Wochentage* (5 × 8:00 = 40:00) oder der feste *Wochensoll*.

@@ -30,6 +30,9 @@
  * Wurden seit dem letzten Lauf beide geändert, gilt die neuere Änderung (getLastUpdated).
  * Mit PauseUm ("12:00" oder "termin" = Beginn des Mittagspausentermins) entscheidet statt des
  * Tagessolls die Uhrzeit: Endet der Tag vor der Mittagspause, gibt es keine Pause.
+ * Die Pause folgt derselben Logik wie das Ende: berechnet steht sie an geplanten und freien Tagen
+ * mit "%" ("Pause: %60 min") und wird neu gerechnet. Ohne "%" (Wert geändert oder "%" entfernt) gilt
+ * sie als von Hand gesetzt und bleibt stehen, mit "*" immer. Ist-Tage zeigen kein "%".
  *
  * Wochenplan: Künftige Arbeitstage bekommen Ende und Netto mit ihrem Tagessoll, der letzte Arbeitstag
  * den Rest bis zum Wochensoll (bei 0 wird der Tag davor gekürzt). Berechnete Enden schreibt das Skript
@@ -364,14 +367,17 @@ function parseDescription(desc) {
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/\r/g, '');
-  var r = { structured: false, pause: null, abzug: null, zusatz: null,
+  var r = { structured: false, pause: null, pauseMark: '', abzug: null, zusatz: null,
             soll: null, backfill: false, notes: '', legacyNetto: null, nettoB: null, restB: null };
   var lines = text.split('\n');
 
   var pauseIdx = -1, zusatzIdx = -1, abzugIdx = -1;
   for (var i = 0; i < lines.length; i++) {
     var L = lines[i], m;
-    if ((m = L.match(/^\s*Pause:\s*(.*)$/i))) { r.structured = true; pauseIdx = i; r.pause = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
+    if ((m = L.match(/^\s*Pause:\s*([%*]?)\s*(.*)$/i))) {
+      r.structured = true; pauseIdx = i; r.pauseMark = m[1];
+      r.pause = parseDur(m[2].replace(/\s*min\s*$/i, ''), 'min');
+    }
     else if ((m = L.match(/^\s*Abzug:\s*(.*)$/i))) { abzugIdx = i; r.abzug = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
     else if ((m = L.match(/^\s*Zusatz:\s*(.*)$/i))) { zusatzIdx = i; r.zusatz = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
     else if ((m = L.match(/^\s*Netto:\s*(.*)$/i))) r.nettoB = parseBound_(m[1]);
@@ -439,7 +445,7 @@ function renderBound_(v, b) {
 function renderDescription(f) {
   var woche = (f.woche === null || f.woche === undefined ? '' : fmtHM(f.woche)) + ' / ' + fmtHM(f.soll) + ' h';
   var out = [
-    'Pause: ' + (f.pause === null ? '' : f.pause) + ' min',
+    'Pause: ' + (f.pause === null ? '' : (f.pauseMark || '') + f.pause) + ' min',
     'Netto: ' + (f.netto === null ? '' : renderBound_(f.netto, f.nettoB)) + ' h',
     'Woche: ' + woche,
     'Rest: ' + (f.rest === null || f.rest === undefined ? '' : renderBound_(f.rest, f.restB)) + ' h',
@@ -488,40 +494,46 @@ function resolveSoll(days, state) {
 }
 
 /**
- * Pause eines Tages zwischen Formular und Mittagspausentermin abgleichen.
- * descPause: Wert aus "Pause:" (Minuten|null), lunch: Dauer des Mittagspausentermins (Minuten|null)
- * st: letzter Abgleich {p: geschriebene Pause, l: Termindauer, x: explizit} oder undefined
+ * Pause eines Tages zwischen Formular und Mittagspausentermin abgleichen (gleiche Logik wie beim Ende):
+ *   "Pause: %60 min"  vom Skript berechnet, wird bei jedem Lauf neu gerechnet
+ *   "Pause: 60 min"   von Hand gesetzt (Wert geändert oder "%" entfernt), bleibt stehen
+ *   "Pause: *60 min"  immer fest
+ * descPause: Wert aus "Pause:" (Minuten|null), mark: '%', '*' oder '', lunch: Dauer des Mittagspausentermins (Minuten|null)
+ * st: letzter Abgleich {p: geschriebene Pause, l: Termindauer, m: von Hand, pct: mit "%" geschrieben} oder undefined
  * lunchNewer: true, wenn der Mittagspausentermin nach dem Tagestermin geändert wurde
  *   (entscheidet, falls seit dem letzten Lauf beide geändert wurden: die neuere Änderung gilt)
- * → {v: Pause|null (null = Vorgabe verwenden), explicit, noSync}
- *   explicit – Pause wurde vom Nutzer gesetzt (Formular oder Termin), nicht nur Vorgabe
+ * → {v: Pause|null (null = Skript rechnet), explicit, fix, fromDesc, noSync}
+ *   explicit – Pause von Hand festgelegt, fix – mit "*"
  *   noSync   – vergangener Tag ohne Abgleichstand: Formular gilt, Termin bleibt unangetastet
  *   fromDesc – Pause wurde im Formular geändert → Mittagspausentermin nachziehen
- *   src      – Herkunft einer expliziten Pause: 'd' = Formular, 'l' = Mittagspausentermin
  */
-function pickPause(descPause, lunch, st, isPast, lunchNewer) {
+function pickPause(descPause, mark, lunch, st, isPast, lunchNewer) {
+  var fix = mark === '*' && descPause !== null, auto = mark === '%' || descPause === null;
   if (st) {
-    var descChanged = descPause !== null && descPause !== st.p;
+    var descChanged = !auto && descPause !== st.p;
     var lunchChanged = lunch !== null && lunch !== st.l;
-    if (lunchChanged && (!descChanged || lunchNewer)) return { v: lunch, explicit: true, src: 'l' };
-    if (descChanged) return { v: descPause, explicit: true, fromDesc: true, src: 'd' };
-    return { v: descPause, explicit: !!st.x, src: st.x ? (st.x === 'l' ? 'l' : 'd') : null };
+    // von Hand: "*", Wert geändert, schon vorher von Hand oder "%" entfernt
+    var manual = fix || (!auto && (descChanged || !!st.m || !!st.pct));
+    if (lunchChanged && (!descChanged || lunchNewer)) return manual ? { v: lunch, explicit: true, fix: fix } : { v: null, explicit: false };
+    if (descChanged) return { v: descPause, explicit: true, fix: fix, fromDesc: true };
+    return manual ? { v: descPause, explicit: true, fix: fix } : { v: null, explicit: false };
   }
-  if (isPast) return { v: descPause, explicit: descPause !== null, noSync: true, src: descPause !== null ? 'd' : null };
-  if (descPause === null || descPause === CONFIG.LUNCH) return { v: null, explicit: false, src: null };
-  return { v: descPause, explicit: true, fromDesc: true, src: 'd' };
+  if (isPast) return { v: auto ? null : descPause, explicit: !auto, fix: fix, noSync: true };
+  if (auto || (!fix && descPause === CONFIG.LUNCH)) return { v: null, explicit: false };
+  return { v: descPause, explicit: true, fix: fix, fromDesc: true };
 }
 
 /**
  * Quelle der Wahrheit für künftige Tage erzwingen (Abgleich-Mittagspause.bat).
- * source: 'lunch' = Mittagspausentermin überschreibt "Pause:", 'day' = "Pause:" passt den
+ * source: 'lunch' = Mittagspausentermin gibt die Pause vor (Skript rechnet, "%"), 'day' = "Pause:" passt den
  * Mittagspausentermin an, 'newest' = die zuletzt geänderte Seite gilt. null = kein Eingriff.
  */
-function forcePause_(source, descPause, lunch, lunchNewer) {
+function forcePause_(source, descPause, mark, lunch, lunchNewer) {
   if (!source || lunch === null) return null;
-  if (source === 'newest') source = (descPause === null || lunchNewer) ? 'lunch' : 'day';
-  if (source === 'lunch') return { v: lunch, explicit: true, src: 'l' };
-  if (source === 'day' && descPause !== null) return { v: descPause, explicit: true, fromDesc: true, src: 'd' };
+  var auto = mark === '%' || descPause === null;
+  if (source === 'newest') source = (auto || lunchNewer) ? 'lunch' : 'day';
+  if (source === 'lunch') return { v: null, explicit: false };
+  if (source === 'day' && !auto) return { v: descPause, explicit: true, fix: mark === '*', fromDesc: true };
   return null;
 }
 
@@ -561,8 +573,8 @@ function computeWeek(days, opts) {
     var lunch = (days[i].lunch === undefined || days[i].lunch === null) ? null : days[i].lunch;
     var lunchNewer = !!(days[i].lunchUpdated && days[i].updated && days[i].lunchUpdated > days[i].updated);
     var isPast = x.date < opts.today, isToday = x.date === opts.today;
-    var pk = pickPause(x.p.pause, lunch, pauseState[x.date], isPast, lunchNewer);
-    var forced = x.date > opts.today ? forcePause_(opts.lunchSource, x.p.pause, lunch, lunchNewer) : null;
+    var pk = pickPause(x.p.pause, x.p.pauseMark, lunch, pauseState[x.date], isPast, lunchNewer);
+    var forced = x.date > opts.today ? forcePause_(opts.lunchSource, x.p.pause, x.p.pauseMark, lunch, lunchNewer) : null;
     if (forced) pk = forced;
     var plan = CONFIG.PLAN[dowIdx(x.date)], kind, planMin = 0, start = null;
     if (isToday && opts.mode === 'start') {
@@ -656,10 +668,12 @@ function computeWeek(days, opts) {
     }
 
     // Mittagspausentermin nur nachziehen, wenn die Pause im Formular geändert wurde (nicht bei Pause 0)
+    // berechnete Pause an geplanten und freien Tagen mit "%", fest mit "*", Ist-Tage ohne Zeichen
+    f.pauseMark = it.pk.fix ? '*' : (!it.pk.explicit && it.kind !== 'actual' && f.pause !== null ? '%' : '');
     var lunch = it.lunch;
     var lunchTarget = (it.pk.fromDesc && lunch !== null && f.pause > 0 && f.pause !== lunch) ? f.pause : null;
     if (lunchTarget !== null) info += ', Mittagspause ' + lunch + ' → ' + lunchTarget + ' min';
-    pauses[x.date] = { p: f.pause, l: lunchTarget !== null ? lunchTarget : lunch, x: it.pk.explicit ? (it.pk.src || 'd') : false };
+    pauses[x.date] = { p: f.pause, l: lunchTarget !== null ? lunchTarget : lunch, m: !!it.pk.explicit, pct: f.pauseMark === '%' };
 
     var desc = renderDescription(f);
     written[x.date] = soll;
@@ -821,13 +835,10 @@ function lunchAt_(lunchStart) {
 }
 
 /**
- * Vom Nutzer festgelegte Pause oder null (dann rechnet das Skript). Mit Uhrzeitregel zählt nur
- * eine im Formular gesetzte Pause; eine geänderte Termindauer bestimmt nur die Länge.
+ * Von Hand festgelegte Pause (ohne "%" bzw. mit "*") oder null (dann rechnet das Skript).
  */
 function formPause_(it) {
-  if (!it.pk.explicit || it.pk.v === null) return null;
-  if (it.lunchAt !== null && it.pk.src === 'l') return null;
-  return it.pk.v;
+  return (it.pk.explicit && it.pk.v !== null) ? it.pk.v : null;
 }
 
 /** Pause nach Uhrzeitregel: der Teil der Mittagspause [lunchAt, lunchAt + Dauer], der in Start–Ende liegt. */

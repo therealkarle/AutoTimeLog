@@ -101,7 +101,7 @@ Zahnarzt
 
 | Feld | Gepflegt von | Wirkung |
 |---|---|---|
-| `Pause` | Skript, änderbar | Tatsächliche Pause in Minuten (auch `1:15 h`). Ein von Hand eingetragener Wert bleibt stehen. |
+| `Pause` | Skript, änderbar | Tatsächliche Pause in Minuten (auch `1:15 h`). Berechnet mit `%` (`Pause: %60 min`), von Hand ohne `%` (bleibt stehen), fest mit `*`. |
 | `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
 | `Woche` | Skript / Nutzer | Vor `/` die Summe Montag bis heute, hinter `/` das Wochensoll (änderbar, siehe unten) |
 | `Rest` | Skript | Wochensoll − Woche |
@@ -137,6 +137,7 @@ Rest: < 5:00 h
 - **Pause nach Uhrzeit (*Mittagspause um*):** Statt der Stundengrenze entscheidet die Lage der Mittagspause. Endet der Tag spätestens zu ihrem Beginn oder beginnt er danach, gibt es keine Pause; endet er mitten darin, zählt nur der Teil bis zum Ende. Beispiel `12:00`, Halbtag 4:00: Start 07:00 → Ende 11:00 ohne Pause, Start 09:00 → Ende 14:00 mit Pause.
 - **Abgleich in beide Richtungen:** Wird der Mittagspausentermin verlängert oder gekürzt, übernimmt `Pause:` beim nächsten Lauf die neue Dauer. Wird `Pause:` im Tagestermin geändert, verschiebt das Skript das Ende des Mittagspausentermins, der Beginn bleibt. Bei `Pause: 0` bleibt der Termin unverändert.
 - **Beide geändert:** Es gilt die zuletzt gespeicherte Änderung, erkannt am Änderungszeitpunkt der beiden Termine.
+- **Berechnet oder von Hand (`%`):** Wie beim Ende im Titel steht eine berechnete Pause an geplanten Tagen mit `%` und wird bei jedem Lauf neu gerechnet. Wert ändern oder `%` entfernen = von Hand, bleibt stehen. `*` = immer fest. `%` wieder davor = Skript rechnet wieder.
 - **Vergangene Tage** ohne bisherigen Abgleich werden nicht rückwirkend angepasst, dort gilt der Wert im Formular.
 - **Mehrere Wochen auf einmal abgleichen:** `Abgleich-Mittagspause.bat` (siehe [Weitere Werkzeuge](#weitere-werkzeuge)) legt für alle künftigen Tage fest, welche Seite gilt: Mittagspausentermin, `Pause:` im Tagestermin oder die jeweils neuere Änderung. Sinnvoll nach dem Anlegen oder Umplanen einer Mittagspausen-Serie.
 - Der Mittagspausentermin zählt nie als letzter Termin des Tages und verlängert das Ende daher nicht.

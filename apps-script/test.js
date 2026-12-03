@@ -155,7 +155,7 @@ eq('Lunch: Vortag Formular 70 → Termin 70', L5.days[0].lunchTarget, 70);
 // Beide seit dem letzten Lauf geändert → die neuere Änderung gilt (Mittwoch: Pause 60, Termin 30)
 const both = (lunchTs, descTs) => {
   const w = L4.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw4[i].lunch }));
-  w[2].desc = w[2].desc.replace(/Pause: \d+ min/, 'Pause: 75 min');
+  w[2].desc = w[2].desc.replace(/Pause: %?\d+ min/, 'Pause: 75 min');
   w[2].lunch = 100; w[2].updated = descTs; w[2].lunchUpdated = lunchTs;
   return A.computeWeek(w, { today: '2026-12-08', mode: 'recalc', state: L4.state }).days[2];
 };
@@ -171,9 +171,9 @@ eq('Beide geändert, ohne Zeitstempel → Formular gilt', A.parseDescription(B.d
 // Abgleich künftiger Tage mit fester Quelle (heute 08.12., Do 10.12. künftig: Pause 75, Termin 110)
 const fut = (source, lunchTs, descTs) => {
   const w = L4.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw4[i].lunch }));
-  w[3].desc = w[3].desc.replace(/Pause: \d+ min/, 'Pause: 75 min');
+  w[3].desc = w[3].desc.replace(/Pause: %?\d+ min/, 'Pause: 75 min');
   w[3].lunch = 110; w[3].updated = descTs; w[3].lunchUpdated = lunchTs;
-  w[1].desc = w[1].desc.replace(/Pause: \d+ min/, 'Pause: 20 min'); // heute: bleibt unberührt von der Quelle
+  w[1].desc = w[1].desc.replace(/Pause: %?\d+ min/, 'Pause: 20 min'); // heute: bleibt unberührt von der Quelle
   return A.computeWeek(w, { today: '2026-12-08', mode: 'recalc', state: L4.state, lunchSource: source }).days;
 };
 let F = fut('lunch', 1, 2);
@@ -185,7 +185,7 @@ eq('Zukunft Quelle Tagestermin → Pause 75', A.parseDescription(F[3].desc).paus
 eq('Zukunft Quelle Tagestermin → Termin 75', F[3].lunchTarget, 75);
 eq('Zukunft newest, Termin neuer', A.parseDescription(fut('newest', 2, 1)[3].desc).pause, 110);
 eq('Zukunft newest, Tagestermin neuer', fut('newest', 1, 2)[3].lunchTarget, 75);
-eq('forcePause ohne Mittagspausentermin', A.forcePause('lunch', 60, null, false), null);
+eq('forcePause ohne Mittagspausentermin', A.forcePause('lunch', 60, '', null, false), null);
 
 // Kurzer Tag (Tagessoll < 4 h): Pause 0, Termin bleibt, Folgelauf stabil
 const sw = [0, 1, 2, 3].map(i => ({ date: A.addDays('2026-12-14', i), title: 'Florian 07:00 - 17:00', desc: TEMPLATE.replace('60 min', '0 min'), lunch: 60 }));
@@ -501,7 +501,7 @@ const ex = nw([null, null, WD({ n: '*9:00', r: '< 5:00' })]);
 ex[0].title = ex[1].title = 'Florian 07:00 - 21:00';
 N = A.computeWeek(ex, { today: '2026-12-16', mode: 'start', startMin: T(7, 0), state: null });
 eq('Beispiel Mi: Ende 17:00, Woche 35, Rest 5', [N.days[2].title, A.fmtHM(N.days[2].woche), A.fmtHM(N.days[2].rest)], ['Florian 07:00 - %17:00', '35:00', '5:00']);
-eq('Beispiel Mi: Formular', N.days[2].desc.split('\n').slice(0, 4).join(' | '), 'Pause: 60 min | Netto: *9:00 h | Woche: 35:00 / 40:00 h | Rest: <5:00 h');
+eq('Beispiel Mi: Formular', N.days[2].desc.split('\n').slice(0, 4).join(' | '), 'Pause: %60 min | Netto: *9:00 h | Woche: 35:00 / 40:00 h | Rest: <5:00 h');
 eq('Beispiel Do/Fr', [A.fmtHM(N.days[3].netto), A.fmtHM(N.days[4].netto)], ['5:00', '0:00']);
 // Rest-Anweisung, die der Tag selbst nicht erfüllen kann (Netto fest): Tage davor gleichen aus
 N = NW([null, null, WD({ n: '*9:00', r: '<5:00' })]);
@@ -512,6 +512,38 @@ eq('Netto/Rest stabil', N2.days.map(d => d.changed), [false, false, false, false
 // Ist-Tage verlieren die Anweisung
 N = NW([WD({ n: '*9:00' })], '2026-12-15');
 eq('Ist-Tag ohne Anweisung', /Netto: 8:00 h/.test(N.days[0].desc), true);
+
+// ---------- Pause mit "%" (gleiche Logik wie das Ende), Fall 04.12.2026 ----------
+A.applySettings(Object.assign({}, FLORIAN, { PauseUm: 'termin 12:00' }));
+const PW = (frTitle, frDesc, st, frLunch) => A.computeWeek(
+  [['2026-11-30', 'Florian 06:40 - 15:00'], ['2026-12-01', 'Florian 07:00 - 16:00'], ['2026-12-02', 'Florian 07:00 - 16:00'],
+   ['2026-12-03', 'Florian 07:00 - %16:00'], ['2026-12-04', frTitle]]
+    .map(([d, t], i) => ({ date: d, title: t, desc: i === 4 ? frDesc : TEMPLATE, lunch: i === 4 && frLunch ? frLunch : 60, lunchStart: T(12, 0) })),
+  { today: '2026-12-03', mode: 'recalc', nowMin: T(10, 0), state: st });
+const FR = '2026-12-04', MK = { [FR]: true };
+// alter Stand mit fester Pause (x) → Pause ohne "%" gilt als berechnet, Ende 12:00 → keine Pause
+let Q = PW('Florian 07:00 - 12:00', TEMPLATE, { pauses: { [FR]: { p: 60, l: 60, x: 'd' } }, marked: MK });
+eq('Pause %: alter Stand, Ende 12:00 → Pause 0', [Q.days[4].pause, A.fmtHM(Q.days[4].netto)], [0, '5:00']);
+eq('Pause %: geschrieben mit %', /^Pause: %0 min/.test(Q.days[4].desc), true);
+eq('Pause %: Ist-Tag ohne %', /^Pause: 60 min/.test(Q.days[0].desc), true);
+// Folgelauf stabil
+let Q2 = PW(Q.days[4].title, Q.days[4].desc, Q.state);
+eq('Pause %: stabil', [Q2.days[4].pause, Q2.days[4].changed], [0, false]);
+// "%" entfernt → von Hand, bleibt stehen
+Q2 = PW(Q.days[4].title, Q.days[4].desc.replace('Pause: %0', 'Pause: 0'), Q.state);
+eq('Pause %: % entfernt bleibt', [Q2.days[4].pause, /^Pause: 0 min/.test(Q2.days[4].desc)], [0, true]);
+// Wert geändert (ohne %) → von Hand, gilt auch vor der Mittagspause, Termin wird angepasst
+Q2 = PW(Q.days[4].title, Q.days[4].desc.replace('Pause: %0', 'Pause: 30'), Q.state);
+eq('Pause %: von Hand 30', [Q2.days[4].pause, A.fmtHM(Q2.days[4].netto), Q2.days[4].lunchTarget], [30, '4:30', 30]);
+const Q3 = PW(Q2.days[4].title, Q2.days[4].desc, Q2.state, 30);
+eq('Pause %: von Hand bleibt beim Folgelauf', [Q3.days[4].pause, /^Pause: 30 min/.test(Q3.days[4].desc)], [30, true]);
+// "%" wieder davor → Skript rechnet wieder
+Q2 = PW(Q3.days[4].title, Q3.days[4].desc.replace('Pause: 30', 'Pause: %30'), Q3.state, 30);
+eq('Pause %: % davor → wieder berechnet', Q2.days[4].pause, 0);
+// "*" fest
+Q2 = PW(Q.days[4].title, Q.days[4].desc.replace('Pause: %0', 'Pause: *45'), Q.state);
+eq('Pause *: fest', [Q2.days[4].pause, /^Pause: \*45 min/.test(Q2.days[4].desc)], [45, true]);
+A.applySettings(FLORIAN);
 
 // Wochensoll explizit (z. B. 38,5 h bei 5 × 8 h Plan)
 A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
