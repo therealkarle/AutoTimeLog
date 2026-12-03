@@ -1,3 +1,4 @@
 config.json
 .clasprc.json
 .clasp.json
+build/out/

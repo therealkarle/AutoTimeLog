@@ -6,11 +6,14 @@ Setzt beim ersten PC-Start des Tages die Startzeit im eigenen Zeiterfassungsterm
 | Teil | Wo | Zweck |
 |---|---|---|
 | `apps-script/Code.gs`, `appsscript.json` | Google Apps Script, je Person eine Kopie | Rechnet und schreibt in den eigenen Kalender |
-| `Setup-AutoTiming.cmd` / `.ps1` | PC | Komplette Ersteinrichtung inkl. eigenem Apps-Script-Projekt (empfohlen) |
+| `AutoTiming-Setup.exe` | Release | Doppelklick-Einrichtung, enthält das komplette Paket (empfohlen) |
+| `Setup-AutoTiming.cmd` / `.ps1` | PC | Komplette Ersteinrichtung inkl. eigenem Apps-Script-Projekt |
+| `Termine-Planen.bat` / `.ps1` | PC | Künftige Tagestermine als Serie anlegen und durchrechnen (Vorschau, dann Bestätigung) |
 | `Get-AutoTiming.ps1` | GitHub | Einzeiler: lädt das neueste Release und startet das Setup |
 | `Install-AutoTiming.cmd` / `.ps1` | PC | Assistent: Verbindung, Arbeitszeitmodell, geplante Aufgabe |
 | `Upgrade-AutoTiming.bat` / `.ps1` | PC | Neueste Version aus den GitHub-Releases installieren (auch automatisch) |
 | `AutoTiming.Clasp.ps1` | PC | Node.js/clasp bereitstellen, Apps Script hochladen und bereitstellen |
+| `build/` | Entwicklung | `SetupLauncher.cs` und `Build-SetupExe.ps1` für die Setup-EXE |
 | `VERSION` | Repo | Versionsnummer; eine Erhöhung auf `main` erzeugt automatisch ein Release |
 | `Start-AutoTiming.ps1` | PC | Meldet den ersten PC-Start des Tages |
 | `Update-AutoTiming.ps1` | PC | Woche neu berechnen (manuell oder mit `-Geplant` durch die Aufgabenplanung) |
@@ -23,16 +26,20 @@ Setzt beim ersten PC-Start des Tages die Startzeit im eigenen Zeiterfassungsterm
 Installiert wird nach `%LOCALAPPDATA%\AutoTiming` (Skripte, `config.json`, Log, `tools\` mit Node.js und clasp, `gas\` mit der Verknüpfung zum eigenen Apps-Script-Projekt). Der Verteilordner kann danach wegfallen.
 
 ## Schnellstart für neue Kolleginnen und Kollegen (ca. 5 min)
-1. Release-ZIP von GitHub laden und entpacken, `Setup-AutoTiming.cmd` doppelklicken.
-   Bei öffentlichem Repo alternativ in PowerShell: `irm https://raw.githubusercontent.com/therealkarle/AutoTimeLog/main/Get-AutoTiming.ps1 | iex`
+1. `AutoTiming-Setup.exe` aus dem neuesten GitHub-Release laden und doppelklicken.
+   Die EXE ist nicht signiert: Bei „Der Computer wurde durch Windows geschützt“ auf **Weitere Informationen → Trotzdem ausführen** klicken.
+   Alternativ `AutoTiming.zip` entpacken und `Setup-AutoTiming.cmd` doppelklicken, bei öffentlichem Repo auch in PowerShell: `irm https://raw.githubusercontent.com/therealkarle/AutoTimeLog/main/Get-AutoTiming.ps1 | iex`
 2. Das Setup erledigt der Reihe nach:
    - Node.js (portabel) und clasp nach `%LOCALAPPDATA%\AutoTiming	ools`, ohne Administratorrechte. Ein vorhandenes Node.js ab Version 20 wird mitbenutzt.
    - Öffnet [script.google.com/home/usersettings](https://script.google.com/home/usersettings): Schalter „Google Apps Script API“ einmalig auf **An**.
    - Google-Anmeldung im Browser (clasp), legt das Projekt `AutoTimeLog` im eigenen Konto an, lädt den Code hoch und stellt die Web-App bereit.
    - Öffnet den Apps-Script-Editor: Funktion `einrichten` → **Ausführen** → Zugriff erlauben. Das ist der einzige Klick, den Google nicht automatisieren lässt (Zustimmung zum Kalenderzugriff).
    - Holt den Token automatisch ab (einmalig, nur in den ersten 60 Minuten nach `einrichten`) und startet den Einrichtungsassistenten mit vorbelegter Verbindung.
+   - Richtet die künftigen Tagestermine ein (siehe unten): Vorschau, dann erst nach `j` schreiben.
    - Fragt optional die tägliche Neuberechnung zu festen Uhrzeiten ab.
 3. Erneut starten ist gefahrlos: Fertige Schritte werden erkannt und übersprungen.
+
+**Künftige Tagestermine:** `Termine-Planen.bat` (läuft auch im Setup) fragt den üblichen Arbeitsbeginn und die Zahl der Wochen ab. Gibt es noch keine Serie, legt es ab morgen eine ganztägige Serie `Name 08:00 - auto` an allen Wochentagen mit Tagessoll an, ohne Enddatum, so wie ein von Hand angelegter Serientermin Mo–Fr. Tage mit vorhandenem Tagestermin bleiben ausgenommen. Danach rechnet es die gewählten Wochen durch (Ende mit `%`, Netto, Pause). Die Vorschau zeigt jeden Tag mit „neu (Serie)“ oder „wird angepasst“, geschrieben wird erst nach `j`. Der PC-Start ersetzt den geplanten Beginn durch den echten. Ohne Abfrage: `Termine-Planen.ps1 -Wochen 12 -Beginn 07:30 -Ja`, nur anpassen ohne Serie: `-OhneSerie`. Ändert sich später das Arbeitszeitmodell (z. B. Freitag frei), passt sich die bestehende Serie nicht an; Serie im Kalender kürzen und `Termine-Planen.bat` erneut ausführen.
 
 **Bestehende Einrichtung verknüpfen:** Wer Apps Script von Hand angelegt hat, führt `Setup-AutoTiming.cmd -Verknuepfen` aus und gibt die Script-ID ein (Editor → Projekteinstellungen). Danach aktualisieren Updates auch den Apps-Script-Code; die Web-App-URL bleibt gleich.
 
@@ -99,7 +106,9 @@ Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellu
 ## Release erstellen
 1. Änderungen auf `main` bringen, `node apps-script/test.js` muss ohne `FAIL` laufen.
 2. `VERSION` erhöhen (z. B. `1.0.0` → `1.1.0`), committen, pushen.
-3. Der Workflow `.github/workflows/release.yml` testet, baut `AutoTiming.zip` (ohne Tests und Entwicklungsdateien, siehe `.gitattributes`) und legt das Release `v1.1.0` an. Die PCs ziehen es beim nächsten ersten PC-Start des Tages.
+3. Der Workflow `.github/workflows/release.yml` testet, baut `AutoTiming.zip` (ohne Tests und Entwicklungsdateien, siehe `.gitattributes`) und `AutoTiming-Setup.exe` und legt das Release `v1.1.0` an.
+
+Setup-EXE lokal bauen (nur Git und .NET Framework 4 nötig): `build\Build-SetupExe.ps1`, Ergebnis in `build\out`. Enthalten ist der committete Stand (`-Ref` für einen anderen). Die PCs ziehen es beim nächsten ersten PC-Start des Tages.
 
 ## Entwicklung mit clasp
 Wer den Apps-Script-Code per [clasp](https://github.com/google/clasp) hochladen will: `.clasp.example.json` nach `.clasp.json` kopieren und die eigene Script-ID eintragen (Apps-Script-Editor → Projekteinstellungen). `.clasp.json` bleibt lokal und wird nicht eingecheckt.

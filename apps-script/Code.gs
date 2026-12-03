@@ -7,6 +7,8 @@
  *   {token, action:"settings"}                     // Einstellungen prüfen und speichern, Konto melden
  *   {token, action:"future", source:"lunch"|"day"|"newest", weeks:4, dryRun:true}
  *                                                  // Pause künftiger Tage abgleichen (Vorschau mit dryRun)
+ *   {token, action:"plan", weeks:8, series:true, planStart:"08:00", dryRun:true}
+ *                                                  // künftige Tagestermine: fehlende als Serie anlegen, Wochen durchrechnen
  *   {action:"claim"}                               // ohne Token: einmalige Tokenübergabe an das Setup
  *
  * Formular je Tagestermin (ganztägig, Titel "<Name> HH:MM-HH:MM"):
@@ -774,6 +776,8 @@ function handle_(req) {
     }
     if (req.action === 'start') return json_(startDay_(req.ts ? new Date(req.ts) : new Date(), req.trigger || ''));
     if (req.action === 'recalc') return json_(recalc_(req.week || null));
+    if (req.action === 'plan') return json_(plan_(req.weeks, req.series !== false && req.series !== 'false',
+                                                   req.dryRun === true || req.dryRun === 'true', req.planStart));
     if (req.action === 'future') return json_(future_(req.source, req.weeks, req.dryRun === true || req.dryRun === 'true'));
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -866,10 +870,18 @@ function clockMin_(date) {
 
 function durMin_(ev) { return Math.round((ev.getEndTime().getTime() - ev.getStartTime().getTime()) / 60000); }
 
-function loadWeek_(cal, monday) {
+/** virtual: {datum: Startminute} = Tage ohne Termin, die für eine Vorschau wie frisch angelegt behandelt werden. */
+function loadWeek_(cal, monday, virtual) {
   var list = [];
   for (var i = 0; i < 7; i++) {
     var ds = addDays(monday, i), d = dayEvents_(cal, ds), ev = d.main;
+    if (!ev && virtual && virtual[ds] !== undefined) {
+      list.push({ date: ds, title: newDayTitle_(virtual[ds]), desc: newDayDesc_(), ev: null, updated: 0,
+                  lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null,
+                  lunchStart: d.lunch ? clockMin_(d.lunch.getStartTime()) : null,
+                  lunchUpdated: d.lunch ? d.lunch.getLastUpdated().getTime() : null, lastEnd: d.lastEnd });
+      continue;
+    }
     if (ev) list.push({ date: ds, title: ev.getTitle(), desc: ev.getDescription(), ev: ev,
                         updated: ev.getLastUpdated().getTime(),
                         lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null,
@@ -892,13 +904,13 @@ function saveState_(monday, state) {
 /** Woche berechnen und geänderte Termine schreiben. */
 function processWeek_(cal, monday, today, mode, startMin, extra) {
   extra = extra || {};
-  var week = loadWeek_(cal, monday);
+  var week = loadWeek_(cal, monday, extra.virtual);
   var result = computeWeek(week, { today: today, mode: mode, startMin: startMin, state: loadState_(monday),
                                    lunchSource: extra.lunchSource || null, nowMin: clockMin_(new Date()) });
   var summary = [];
   for (var i = 0; i < result.days.length; i++) {
     var r = result.days[i], ev = week[i].ev;
-    if (!extra.dryRun) {
+    if (!extra.dryRun && ev) {
       if (r.changed) {
         if (r.title !== week[i].title) ev.setTitle(r.title);
         ev.setDescription(r.desc);
@@ -964,12 +976,87 @@ function startDay_(date, trigger) {
            raw: fmtClock(raw), start: fmtClock(startMin), week: week, previousWeek: prev };
 }
 
+/** Titel eines neuen Tagestermins; mit startMin (Serie) "Name 08:00 - auto", das Ende rechnet processWeek_. */
+function newDayTitle_(startMin) {
+  return CONFIG.TITLE_PREFIX + (startMin === undefined || startMin === null ? ' 00:00 - 00:00' : ' ' + fmtClock(startMin) + ' - auto');
+}
+function newDayDesc_() {
+  return renderDescription({ pause: null, netto: null, woche: null, rest: null, soll: defaultWeekSoll(),
+                             abzug: 0, zusatz: 0, notes: '' });
+}
+
 /** Leeren Tagestermin anlegen; Titel und Formular füllt danach processWeek_. */
 function createDayEvent_(cal, dateStr) {
   var day = Utilities.parseDate(dateStr + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
-  var desc = renderDescription({ pause: null, netto: null, woche: null, rest: null, soll: defaultWeekSoll(),
-                                 abzug: 0, zusatz: 0, notes: '' });
-  return cal.createAllDayEvent(CONFIG.TITLE_PREFIX + ' 00:00 - 00:00', day, { description: desc });
+  return cal.createAllDayEvent(newDayTitle_(), day, { description: newDayDesc_() });
+}
+
+/**
+ * Vorhandene Tagestermine ab "from" bis vor "to": {dates: {datum: true}, series: true, wenn einer davon zu einer Serie gehört}.
+ * Als Tagestermin zählt ein ganztägiger Termin mit Name und Uhrzeiten im Titel (oder frisch angelegt "Name 00:00 - 00:00").
+ */
+function scanDayEvents_(cal, from, to) {
+  var start = Utilities.parseDate(from + ' 00:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
+  var end = Utilities.parseDate(to + ' 00:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
+  var res = { dates: {}, series: false };
+  cal.getEvents(start, end).forEach(function (ev) {
+    if (!ev.isAllDayEvent()) return;
+    var t = ev.getTitle();
+    if (t.indexOf(CONFIG.TITLE_PREFIX) !== 0 || !(parseTitle(t) || t === newDayTitle_())) return;
+    res.dates[Utilities.formatDate(ev.getAllDayStartDate(), CONFIG.TZ, 'yyyy-MM-dd')] = true;
+    if (ev.isRecurringEvent()) res.series = true;
+  });
+  return res;
+}
+
+/** Ganztägige Serie "Name 08:00 - auto" an allen Wochentagen mit Tagessoll, ohne die Tage in "exclude". */
+function createDaySeries_(cal, startDate, exclude, startMin) {
+  var all = [CalendarApp.Weekday.MONDAY, CalendarApp.Weekday.TUESDAY, CalendarApp.Weekday.WEDNESDAY,
+             CalendarApp.Weekday.THURSDAY, CalendarApp.Weekday.FRIDAY, CalendarApp.Weekday.SATURDAY, CalendarApp.Weekday.SUNDAY];
+  var rec = CalendarApp.newRecurrence().addWeeklyRule()
+    .onlyOnWeekdays(all.filter(function (w, i) { return CONFIG.PLAN[i] > 0; }));
+  exclude.forEach(function (ds) { rec.addDateExclusion(Utilities.parseDate(ds + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm')); });
+  var day = Utilities.parseDate(startDate + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
+  return cal.createAllDayEventSeries(newDayTitle_(startMin), day, rec, { description: newDayDesc_() });
+}
+
+/**
+ * Künftige Tagestermine einrichten (Setup bzw. Termine-Planen.ps1):
+ * - series: Gibt es noch keine Serie, wird ab morgen eine ganztägige Serie für alle künftigen Arbeitstage angelegt
+ *   (wie ein von Hand angelegter Serientermin Mo–Fr), Titel "Name <planStart> - auto". Der PC-Start ersetzt den
+ *   geplanten Start durch den echten. Tage, die schon einen Tagestermin haben, bleiben ausgenommen.
+ * - Danach werden die nächsten "weeks" Wochen durchgerechnet (Ende, Netto, Woche, Rest, Pause).
+ * dryRun: nichts schreiben; neue Tage werden als frisch angelegte Termine simuliert.
+ */
+function plan_(weeks, series, dryRun, planStart) {
+  weeks = Math.max(1, Math.min(26, parseInt(weeks, 10) || 8));
+  var ps = String(planStart || '08:00').match(/^(\d{1,2}):(\d{2})$/);
+  var startMin = ps ? parseInt(ps[1], 10) * 60 + parseInt(ps[2], 10) : 480;
+  if (startMin >= 24 * 60) return { ok: false, error: 'planStart muss eine Uhrzeit hh:mm sein' };
+  var cal = CalendarApp.getDefaultCalendar(), today = today_(), monday = mondayOf(today);
+  var rangeEnd = addDays(monday, 7 * weeks), scanEnd = addDays(monday, 7 * 26);
+  var scan = scanDayEvents_(cal, today, scanEnd);
+  var plan = null, created = {};
+  if (series && !scan.series) {
+    var first = null, exclude = [];
+    for (var d = addDays(today, 1); d < scanEnd; d = addDays(d, 1)) {
+      if (!CONFIG.PLAN[dowIdx(d)]) continue;
+      if (scan.dates[d]) { if (first) exclude.push(d); } else if (!first) first = d;
+    }
+    if (first) {
+      plan = { start: first, title: newDayTitle_(startMin), weekdays: WEEKDAYS.filter(function (w, i) { return CONFIG.PLAN[i] > 0; }).join(', '),
+               excluded: exclude.length };
+      for (var e = first; e < rangeEnd; e = addDays(e, 1)) if (CONFIG.PLAN[dowIdx(e)] && !scan.dates[e]) created[e] = startMin;
+      if (!dryRun) { createDaySeries_(cal, first, exclude, startMin); Utilities.sleep(2000); }
+    }
+  }
+  var days = [];
+  for (var w = 0; w < weeks; w++) {
+    processWeek_(cal, addDays(monday, 7 * w), today, 'recalc', null, { dryRun: !!dryRun, virtual: dryRun ? created : null })
+      .forEach(function (x) { if (x.date >= today) { x.created = created[x.date] !== undefined; days.push(x); } });
+  }
+  return { ok: true, status: dryRun ? 'preview' : 'applied', weeks: weeks, existingSeries: scan.series,
+           series: plan, days: days };
 }
 
 function recalc_(weekDate) {

@@ -4,7 +4,8 @@
   1. Node.js und clasp nach %LOCALAPPDATA%\AutoTiming\tools (ohne Administratorrechte)
   2. Google-Anmeldung, eigenes Apps-Script-Projekt "AutoTimeLog" anlegen, Code hochladen, Web-App bereitstellen
   3. Kalenderzugriff erlauben (einziger Klick im Apps-Script-Editor), Token automatisch abholen
-  4. Einrichtungsassistent (Arbeitszeitmodell, geplante Aufgabe), optional tägliche Aktualisierung
+  4. Einrichtungsassistent (Arbeitszeitmodell, geplante Aufgabe)
+  5. Künftige Tagestermine als Serie anlegen und durchrechnen (Vorschau, dann Bestätigung), optional tägliche Aktualisierung
   Erneut ausführen ist gefahrlos: Vorhandenes wird erkannt und wiederverwendet.
 .PARAMETER Verknuepfen
   Bestehendes, von Hand angelegtes Apps-Script-Projekt übernehmen (Script-ID wird abgefragt),
@@ -162,6 +163,10 @@ $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 if ($LASTEXITCODE -ne 0) { Stop-AtSetup 'Einrichtungsassistent abgebrochen. Setup erneut starten, bisherige Schritte werden übersprungen.' }
 
 $updDir = $AtDataDir
+Write-AtStep 'Künftige Tagestermine'
+Write-Host 'Legt (nach Vorschau und Bestätigung) eine Serie für alle künftigen Arbeitstage an und rechnet die nächsten Wochen durch.'
+& $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $updDir 'Termine-Planen.ps1') -KeinePause
+
 if (-not (Get-ScheduledTask -TaskName 'AutoTiming-Aktualisierung' -ErrorAction SilentlyContinue)) {
     Write-Host ''
     $a = (Read-Host 'Kalender zusätzlich zu festen Uhrzeiten täglich neu berechnen (z. B. 09:00, 13:00, 17:00)? (j/n) [j]').Trim()

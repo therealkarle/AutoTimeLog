@@ -1,5 +1,6 @@
 # Erstellt automatisch ein GitHub-Release, sobald auf main eine neue Versionsnummer in VERSION steht.
 # Ablauf für Entwickler: VERSION erhöhen (z. B. 1.0.0 -> 1.1.0), committen, pushen. Fertig.
+# Release-Dateien: AutoTiming-Setup.exe (Doppelklick-Einrichtung) und AutoTiming.zip (Paket für Updates).
 # Die PCs mit AutoUpdate holen sich das Release beim nächsten ersten PC-Start des Tages.
 name: Release
 
@@ -14,7 +15,10 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -32,11 +36,15 @@ jobs:
         if: steps.v.outputs.exists != 'true'
         run: node apps-script/test.js | tee test.log && ! grep -q '^FAIL' test.log
 
-      - name: Paket bauen und Release anlegen
+      - name: Paket und Setup-EXE bauen
+        if: steps.v.outputs.exists != 'true'
+        shell: powershell
+        run: .\build\Build-SetupExe.ps1 -OutDir dist
+
+      - name: Release anlegen
         if: steps.v.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git archive --format=zip --prefix=AutoTiming/ -o AutoTiming.zip HEAD
-          gh release create "${{ steps.v.outputs.tag }}" AutoTiming.zip \
+          gh release create "${{ steps.v.outputs.tag }}" dist/AutoTiming-Setup.exe dist/AutoTiming.zip \
             --title "AutoTiming ${{ steps.v.outputs.tag }}" --generate-notes --target "$GITHUB_SHA"

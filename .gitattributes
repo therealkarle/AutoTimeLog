@@ -6,3 +6,4 @@ apps-script/test.js export-ignore
 *.ps1 text eol=crlf
 *.bat text eol=crlf
 *.cmd text eol=crlf
+build export-ignore
