@@ -110,6 +110,27 @@ Zahnarzt
 
 **Abzug und Zusatz verschieben das Ende:** An geplanten Tagen (heute und künftig) verlängert ein Abzug das vorgeschlagene Ende um dieselbe Zeit, ein Zusatz verkürzt es. Beispiel: Tagessoll 8:00, Start 07:30, Pause 30 min, `Zusatz: 60 min` → Ende `%15:00` statt `%16:00`. An vergangenen Tagen ändern beide nur Netto und Wochenstand, die übrigen geplanten Tage der Woche gleichen aus.
 
+#### Netto und Rest fixieren oder begrenzen
+An geplanten Tagen (heute und künftig) nehmen `Netto:` und `Rest:` dieselben Vorzeichen wie die Uhrzeiten im Titel. Das Skript rechnet daraus das Ende, die übrigen geplanten Tage gleichen aus.
+
+```
+Pause: 60 min
+Netto: *9:00 h
+Woche: 35:00 / 40:00 h
+Rest: < 5:00 h
+```
+
+| Eintrag | Wirkung |
+|---|---|
+| `Netto: *9:00 h` | Der Tag hat genau 9:00 netto, das Ende folgt daraus (geht auch vor dem letzten Kalendertermin). |
+| `Netto: >7:00 h` / `Netto: <5:00 h` | Mindestens bzw. höchstens so viel netto an diesem Tag. |
+| `Rest: < 5:00 h` | Nach diesem Tag bleiben höchstens 5:00 bis zum Wochensoll; der Tag (sonst die Tage davor) wird verlängert. |
+| `Rest: >3:00 h` / `Rest: *2:00 h` | Mindestens bzw. genau so viel bleibt offen. Am letzten Arbeitstag heißt `Rest: *2:00 h`: Die Woche endet bewusst 2 h unter Soll. |
+
+- Ohne Vorzeichen bleiben `Netto` und `Rest` reine Ergebnisse und werden bei jedem Lauf neu berechnet.
+- Greift eine Grenze nicht, steht der berechnete Wert davor: `Rest: 8:00<12:00 h`. Lässt sich eine Anweisung nicht erfüllen (z. B. wegen eines von Hand gesetzten Endes oder `<` im Titel), meldet das Protokoll „nicht erreichbar“.
+- An künftigen Tagen zeigt `Rest` nur mit Anweisung einen Wert (Plan). Sobald ein Tag als Ist zählt, entfallen die Vorzeichen.
+
 #### Pause: Vorgabe, Mittagspausentermin und Abgleich
 - **Vorgabe:** Dauer des Kalendertermins „Mittagspause“ des jeweiligen Tages, ohne Termin die *Standardpause*. Jeder Tag wird einzeln gelesen, eine längere Mittagspause am Dienstag zählt also nur am Dienstag.
 - **Keine Pause an kurzen Tagen:** Liegt die Arbeitszeit unter *Pause ab Tagessoll* (z. B. Halbtag 4:00 bei Grenze 6:00), wird keine Pause angesetzt.

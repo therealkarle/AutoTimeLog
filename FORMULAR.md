@@ -47,13 +47,30 @@ Freitext-Notizen ab hier
 | Feld | Wer pflegt | Bedeutung |
 |---|---|---|
 | `Pause` | Nutzer | Tatsächliche Pause in Minuten. Vorgabe = Dauer des Mittagspausentermins des Tages, ohne Termin die *Standardpause*, bei Tagessoll unter *Pause ab Tagessoll* 0 (mit *Mittagspause um*: 0, wenn der Tag vor der Mittagspause endet). Auch `1:15 h` erlaubt. |
-| `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
+| `Netto` | Skript, Anweisung möglich | Ende − Start − Pause − Abzug + Zusatz (siehe unten) |
 | `Woche` vor `/` | Skript | Kumuliert Montag bis einschließlich dieses Tages |
 | `Woche` hinter `/` | Nutzer | Wochensoll (siehe unten) |
-| `Rest` | Skript | Wochensoll − Woche |
+| `Rest` | Skript, Anweisung möglich | Wochensoll − Woche (siehe unten) |
 | `Abzug` | Nutzer | Unterbrechung in Minuten, z. B. Arzttermin |
 | `Zusatz` | Nutzer | Zusätzliche Arbeit außerhalb Start–Ende in Minuten, z. B. im Zug |
 | Zeilen nach `Zusatz` | Nutzer | Notizen, bleiben immer erhalten |
+
+## Netto und Rest mit Anweisung
+An geplanten Tagen (heute beim Start und künftig) wirken `*`, `>` und `<` wie im Titel:
+
+| Eintrag | Wirkung |
+|---|---|
+| `Netto: *9:00 h` | genau 9:00 netto, Ende = Start + 9:00 + Pause − Zusatz + Abzug (auch vor dem letzten Termin) |
+| `Netto: >7:00 h` | mindestens 7:00 netto |
+| `Netto: <5:00 h` | höchstens 5:00 netto (überzählige Stunden gehen an die Tage davor) |
+| `Rest: < 5:00 h` | nach diesem Tag höchstens 5:00 offen; zuerst wird der Tag selbst verlängert, sonst die Tage davor |
+| `Rest: >3:00 h` | mindestens 3:00 offen |
+| `Rest: *2:00 h` | genau 2:00 offen (am letzten Arbeitstag: Woche endet 2 h unter Soll) |
+
+- Ohne Vorzeichen rechnet das Skript `Netto` und `Rest` bei jedem Lauf neu.
+- `*` behält den eingetragenen Wert. Greift `>`/`<`, steht die Grenze mit Vorzeichen da (`<5:00`), sonst wird sie angehängt (`8:00<12:00`).
+- Vorrang: Ende von Hand im Titel und `<`/`>` im Titel gehen vor; die Anweisung bleibt stehen, das Protokoll meldet „nicht erreichbar“.
+- Künftige Tage zeigen `Rest` nur mit Anweisung (als Plan). Ist-Tage verlieren die Vorzeichen.
 
 ## Mittagspausentermin
 - Termin mit Uhrzeit, dessen Titel den *Mittagspausentermin* (Standard `Mittagspause`) enthält, z. B. Serie 12:00–13:00 oder „Lange Mittagspause mit Lauf“. Mit *Mittagspause im Titel* = `anfang` muss der Titel damit beginnen. Wird für jeden Tag einzeln gelesen, abweichende Tage (z. B. Dienstag 12:30–13:50) zählen also automatisch.

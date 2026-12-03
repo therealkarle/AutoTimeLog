@@ -39,6 +39,8 @@
  * auch beim PC-Start fest. ">" bzw. "<" vor einer Uhrzeit setzt ein frühestes bzw. spätestes Ende/Start
  * ("Name 06:45-<12:20"); greift die Grenze nicht, steht sie hinter der berechneten Zeit ("11:45<12:20").
  * Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
+ * In der Beschreibung wirken "*", ">" und "<" auch vor "Netto:" und "Rest:" geplanter Tage
+ * ("Netto: *9:00 h", "Rest: < 5:00 h"); die übrigen geplanten Tage gleichen aus.
  * Beim Aktualisieren (recalc) wird auch das heutige Ende neu geplant, solange die aktuelle Uhrzeit
  * davor liegt und es vom Skript stammt ("%"); danach zählt der Tag als Ist.
  */
@@ -363,7 +365,7 @@ function parseDescription(desc) {
     .replace(/&nbsp;/g, ' ')
     .replace(/\r/g, '');
   var r = { structured: false, pause: null, abzug: null, zusatz: null,
-            soll: null, backfill: false, notes: '', legacyNetto: null };
+            soll: null, backfill: false, notes: '', legacyNetto: null, nettoB: null, restB: null };
   var lines = text.split('\n');
 
   var pauseIdx = -1, zusatzIdx = -1, abzugIdx = -1;
@@ -372,6 +374,8 @@ function parseDescription(desc) {
     if ((m = L.match(/^\s*Pause:\s*(.*)$/i))) { r.structured = true; pauseIdx = i; r.pause = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
     else if ((m = L.match(/^\s*Abzug:\s*(.*)$/i))) { abzugIdx = i; r.abzug = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
     else if ((m = L.match(/^\s*Zusatz:\s*(.*)$/i))) { zusatzIdx = i; r.zusatz = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
+    else if ((m = L.match(/^\s*Netto:\s*(.*)$/i))) r.nettoB = parseBound_(m[1]);
+    else if ((m = L.match(/^\s*Rest:\s*(.*)$/i))) r.restB = parseBound_(m[1]);
     else if ((m = L.match(/^\s*Woche:\s*([^\/]*)\/\s*([0-9:.,]+)\s*h?\s*(\/\s*backfill)?/i))) {
       r.soll = parseDur(m[2], 'h');
       r.backfill = !!m[3];
@@ -397,13 +401,48 @@ function parseDescription(desc) {
   return r;
 }
 
+/**
+ * Netto- bzw. Rest-Angabe mit Anweisung lesen (nur mit Vorzeichen, sonst null):
+ *   "*9:00 h"     fixiert (Skript übernimmt den Wert)
+ *   ">7:00"       mindestens 7:00 (Wert zugleich 7:00)
+ *   "< 5:00 h"    höchstens 5:00
+ *   "8:00<9:00"   Wert 8:00, höchstens 9:00 (so schreibt das Skript nicht greifende Grenzen)
+ * → {v, fix, min, max} (Minuten) oder null
+ */
+var BOUND_DUR_ = '-?\\d{1,3}(?:[:.,]\\d{1,2})?';
+function parseBound_(s) {
+  s = String(s || '').replace(/\s*(h|std)\.?\s*$/i, '').trim();
+  var m = s.match(new RegExp('^([*<>]?)\\s*(' + BOUND_DUR_ + ')\\s*((?:[<>]\\s*' + BOUND_DUR_ + '\\s*){0,2})$'));
+  if (!m) return null;
+  var v = parseDur(m[2], 'h');
+  if (v === null) return null;
+  var r = { v: v, fix: m[1] === '*', min: m[1] === '>' ? v : null, max: m[1] === '<' ? v : null };
+  var re = new RegExp('([<>])\\s*(' + BOUND_DUR_ + ')', 'g'), b;
+  while ((b = re.exec(m[3]))) {
+    var x = parseDur(b[2], 'h');
+    if (x === null) continue;
+    if (b[1] === '>') r.min = x; else r.max = x;
+  }
+  return (r.fix || r.min !== null || r.max !== null) ? r : null;
+}
+
+/** Wert mit Anweisung schreiben: fixiert "*" (mit dem Wert des Nutzers), greifende Grenze als Vorzeichen, sonst angehängt. */
+function renderBound_(v, b) {
+  if (v === null || v === undefined) return '';
+  if (!b) return fmtHM(v);
+  if (b.fix) return '*' + fmtHM(b.v);
+  if (b.min !== null && v === b.min) return '>' + fmtHM(v) + (b.max !== null ? '<' + fmtHM(b.max) : '');
+  if (b.max !== null && v === b.max) return '<' + fmtHM(v) + (b.min !== null ? '>' + fmtHM(b.min) : '');
+  return fmtHM(v) + (b.min !== null ? '>' + fmtHM(b.min) : '') + (b.max !== null ? '<' + fmtHM(b.max) : '');
+}
+
 function renderDescription(f) {
   var woche = (f.woche === null || f.woche === undefined ? '' : fmtHM(f.woche)) + ' / ' + fmtHM(f.soll) + ' h';
   var out = [
     'Pause: ' + (f.pause === null ? '' : f.pause) + ' min',
-    'Netto: ' + (f.netto === null ? '' : fmtHM(f.netto)) + ' h',
+    'Netto: ' + (f.netto === null ? '' : renderBound_(f.netto, f.nettoB)) + ' h',
     'Woche: ' + woche,
-    'Rest: ' + (f.rest === null ? '' : fmtHM(f.rest)) + ' h',
+    'Rest: ' + (f.rest === null || f.rest === undefined ? '' : renderBound_(f.rest, f.restB)) + ' h',
     '',
     '---',
     '',
@@ -544,34 +583,37 @@ function computeWeek(days, opts) {
                lastEnd: (CONFIG.END_AFTER_EVENTS && le !== undefined && le !== null) ? le : null,
                minEnd: x.t ? x.t.minEnd : null, maxEnd: x.t ? x.t.maxEnd : null,
                lunchAt: lunchAt_(days[i].lunchStart) };
-    if (kind === 'plan') it.manual = manualEnd_(x.t, markedState[x.date]);
+    if (kind === 'plan') {
+      it.manual = manualEnd_(x.t, markedState[x.date]);
+      it.nettoB = x.p.nettoB; it.restB = x.p.restB;
+    }
     return it;
   });
 
   // 2) Projektion der geplanten Tage
   var planned = items.filter(function (it) { return it.kind === 'plan'; });
-  var result = {};
+  var result = {}, projRest = {};
   if (planned.length) {
     var cumBefore = 0;
     items.forEach(function (it) { if (it.kind === 'actual') cumBefore += actualNetto_(it).netto; });
-    var avail = planned[planned.length - 1].soll - cumBefore;
+    var fixedNet = {};
     planned.forEach(function (it) {
-      if (it.manual) { result[it.i] = manualNetto_(it); avail -= result[it.i].netto; }
+      if (it.manual) { result[it.i] = manualNetto_(it); fixedNet[it.i] = result[it.i].netto; }
     });
-    var free = planned.filter(function (it) { return !it.manual; });
-    for (var guard = 0; guard <= planned.length && free.length; guard++) {
-      var alloc = allocate_(free.map(function (it) { return it.planMin; }), avail);
-      var bumped = [];
-      free.forEach(function (it, k) {
+    for (var guard = 0; guard <= planned.length; guard++) {
+      var alloc = allocate_(planned.map(function (it) { return planSlot_(it, fixedNet); }), cumBefore);
+      var bumped = 0;
+      planned.forEach(function (it, k) {
+        if (fixedNet.hasOwnProperty(it.i)) return;
         var r = planDay_(it, alloc[k]);
         result[it.i] = r;
-        if (r.bumped) bumped.push(it);
+        // durch Termine oder Titelgrenzen verschobene Tage festhalten, Rest neu verteilen
+        if (r.bumped) { fixedNet[it.i] = r.netto; bumped++; }
       });
-      if (!bumped.length) break;
-      // durch Termine verlängerte Tage festhalten, Rest neu verteilen
-      bumped.forEach(function (it) { avail -= result[it.i].netto; });
-      free = free.filter(function (it) { return bumped.indexOf(it) < 0; });
+      if (!bumped) break;
     }
+    var pc = cumBefore;
+    planned.forEach(function (it) { pc += result[it.i].netto; projRest[it.i] = it.soll - pc; });
   }
 
   // 3) Ausgabe
@@ -585,12 +627,16 @@ function computeWeek(days, opts) {
     if (it.kind === 'plan') {
       var r = result[it.i];
       f.pause = r.pause; f.netto = r.netto;
+      f.nettoB = it.nettoB; f.restB = it.restB;
       var fixStart = !!(x.t && x.t.fixStart);
       title = renderTitle(it.start, r.end, x.t, !it.manual);
       if (x.date === opts.today) { cum += f.netto; f.woche = cum; f.rest = soll - cum; }
+      else if (it.restB) f.rest = projRest[it.i]; // künftiger Tag: Rest nur mit Anweisung zeigen
       info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + (fixStart ? ' (fest)' : '') + ', ' : 'Plan ') +
              'Netto ' + fmtHM(f.netto) + ', Pause ' + f.pause + ' min, Ende ' + fmtClock(r.end) +
              (it.manual ? (x.t.fixEnd ? ' (fest)' : ' (von Hand)') : r.bumped ? ' (' + r.bumped + ')' : '');
+      if (it.nettoB) info += boundInfo_('Netto', f.netto, it.nettoB);
+      if (it.restB) info += boundInfo_('Rest', projRest[it.i], it.restB);
     } else if (it.kind === 'actual') {
       if (!x.t || x.t.end === null) {
         info = 'Titel ohne Uhrzeiten, übersprungen';
@@ -627,20 +673,90 @@ function computeWeek(days, opts) {
            sollChanged: res.changed };
 }
 
+/** Info-Zusatz, wenn eine Netto-/Rest-Anweisung nicht eingehalten werden kann. */
+function boundInfo_(label, v, b) {
+  var miss = b.fix ? v !== b.v : ((b.min !== null && v < b.min) || (b.max !== null && v > b.max));
+  return ', ' + label + ' ' + renderBound_(v, b) + (miss ? ' nicht erreichbar (' + fmtHM(v) + ')' : '');
+}
+
 /**
- * Stunden auf Tage verteilen: jeder Tag sein Tagessoll, der letzte bekommt den Rest.
- * Wird der Rest negativ, steht der letzte Tag auf 0 und die Tage davor werden rückwärts gekürzt.
+ * Geplanten Tag für die Verteilung beschreiben.
+ *   fixed      Netto steht fest (Ende von Hand, durch Termin/Grenze verschoben) oder null
+ *   lo/hi      Netto-Grenzen aus "Netto: *…", ">…", "<…" (mindestens 0)
+ *   cumLo/Hi   Grenzen für die Woche bis einschließlich dieses Tages aus "Rest: …" (Rest = Soll − Woche)
  */
-function allocate_(plans, avail) {
-  var alloc = plans.slice(), last = alloc.length - 1, others = 0;
-  for (var i = 0; i < last; i++) others += alloc[i];
-  alloc[last] = avail - others;
-  if (alloc[last] < 0) {
-    var d = -alloc[last];
-    alloc[last] = 0;
-    for (var j = last - 1; j >= 0 && d > 0; j--) { var take = Math.min(d, alloc[j]); alloc[j] -= take; d -= take; }
+function planSlot_(it, fixedNet) {
+  var nb = it.nettoB, rb = it.restB, INF = Infinity;
+  var lo = 0, hi = INF, cumLo = -INF, cumHi = INF;
+  if (nb) {
+    if (nb.fix) { lo = hi = nb.v; }
+    else { if (nb.min !== null) lo = nb.min; if (nb.max !== null) hi = nb.max; }
   }
-  return alloc;
+  if (rb) {
+    if (rb.fix) { cumLo = cumHi = it.soll - rb.v; }
+    else { if (rb.max !== null) cumLo = it.soll - rb.max; if (rb.min !== null) cumHi = it.soll - rb.min; }
+  }
+  lo = Math.max(0, lo); if (hi < lo) lo = hi = Math.max(0, hi); // "<" geht vor
+  if (cumHi < cumLo) cumLo = cumHi;
+  return { fixed: fixedNet.hasOwnProperty(it.i) ? fixedNet[it.i] : null, plan: it.planMin,
+           lo: lo, hi: hi, cumLo: cumLo, cumHi: cumHi, soll: it.soll };
+}
+
+/**
+ * Stunden auf die geplanten Tage verteilen (slots siehe planSlot_, base = Ist-Stunden der Woche davor).
+ * Jeder freie Tag bekommt sein Tagessoll, begrenzt durch Netto- und Rest-Anweisungen; der letzte freie Tag
+ * bekommt den Rest bis zum Wochensoll (bzw. bis zur Rest-Anweisung des letzten Tages). Kann er das nicht
+ * aufnehmen (unter 0 oder außerhalb seiner Grenzen), werden die Tage davor rückwärts angepasst,
+ * soweit ihre eigenen Grenzen es zulassen.
+ */
+function allocate_(slots, base) {
+  var n = slots.length, a = [], last = -1, i;
+  for (i = 0; i < n; i++) if (slots[i].fixed === null) last = i;
+  var cum = base;
+  for (i = 0; i < n; i++) {
+    var s = slots[i];
+    if (s.fixed !== null) a[i] = s.fixed;
+    else if (i === last) a[i] = 0;
+    else a[i] = clamp_(clamp_(s.plan, s.cumLo - cum, s.cumHi - cum), s.lo, s.hi);
+    // Rest-Anweisung, die der Tag selbst nicht erfüllen kann: Tage davor anpassen
+    if (i !== last) {
+      var c0 = cum + a[i], want = clamp_(c0, s.cumLo, s.cumHi);
+      if (want !== c0) cum += want - c0 - shiftBack_(slots, a, base, i, want - c0);
+    }
+    cum += a[i];
+  }
+  if (last < 0) return a;
+
+  var fin = slots[n - 1], ls = slots[last];
+  var need = clamp_(fin.soll, fin.cumLo, fin.cumHi) - cum; // cum enthält a[last] = 0
+  var before = base;
+  for (i = 0; i < last; i++) before += a[i];
+  var v = need;
+  if (last < n - 1) v = clamp_(v, ls.cumLo - before, ls.cumHi - before);
+  a[last] = clamp_(v, ls.lo, ls.hi);
+  shiftBack_(slots, a, base, last, need - a[last]);
+  return a;
+}
+
+/**
+ * delta Minuten rückwärts auf die freien Tage vor upTo verteilen (positiv = mehr), soweit Netto-Grenzen
+ * und die Rest-Anweisungen der Tage j … upTo-1 es zulassen (deren Wochenstand ändert sich mit).
+ * Ändert a, liefert den nicht verteilbaren Rest.
+ */
+function shiftBack_(slots, a, base, upTo, delta) {
+  for (var j = upTo - 1; j >= 0 && delta !== 0; j--) {
+    var sj = slots[j];
+    if (sj.fixed !== null) continue;
+    var up = delta > 0, room = up ? sj.hi - a[j] : a[j] - sj.lo, c = base;
+    for (var k = 0; k < upTo; k++) {
+      c += a[k];
+      if (k >= j) room = Math.min(room, up ? slots[k].cumHi - c : c - slots[k].cumLo);
+    }
+    var step = Math.max(0, Math.min(room, Math.abs(delta)));
+    a[j] += up ? step : -step;
+    delta += up ? -step : step;
+  }
+  return delta;
 }
 
 /**
@@ -657,7 +773,8 @@ function planDay_(it, tagSoll) {
     pause = e0 > it.lunchAt ? windowPause_(it, it.start, e0 + it.base) : 0;
   } else pause = tagSoll >= CONFIG.LUNCH_MIN_TAGSOLL ? it.base : 0;
   var end = it.start + tagSoll + pause - it.zusatz + it.abzug, bumped = false;
-  if (it.lastEnd !== null && end < it.lastEnd) { end = it.lastEnd; bumped = 'letzter Termin'; }
+  // "Netto: *…" geht vor dem letzten Termin des Tages
+  if (it.lastEnd !== null && end < it.lastEnd && !(it.nettoB && it.nettoB.fix)) { end = it.lastEnd; bumped = 'letzter Termin'; }
   if (it.minEnd !== null && it.minEnd !== undefined && end < it.minEnd) { end = it.minEnd; bumped = 'frühestens'; }
   if (it.maxEnd !== null && it.maxEnd !== undefined && end > it.maxEnd) { end = Math.max(it.maxEnd, it.start); bumped = 'spätestens'; }
   if (bumped && !fixedPause) pause = autoPause_(it, it.start, end);

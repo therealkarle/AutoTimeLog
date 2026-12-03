@@ -471,6 +471,48 @@ eq('Heute mit Stern: Ende bleibt', TW('Florian 06:45 - *12:20', T(9, 0)).title, 
 eq('Heute ohne Uhrzeit (Test/alt): Ist bleibt', TW('Florian 06:45 - 12:20', undefined).title, 'Florian 06:45 - 12:20');
 A.applySettings(FLORIAN);
 
+// ---------- Netto/Rest mit Anweisung in der Beschreibung ----------
+A.applySettings(FLORIAN);
+const PB = (s) => A.parseDescription('Pause: 60 min\nNetto: ' + s + '\nRest: ' + s);
+eq('Netto * lesen', PB('*9:00 h').nettoB, { v: 540, fix: true, min: null, max: null });
+eq('Rest < mit Leerzeichen', PB('< 5:00 h').restB, { v: 300, fix: false, min: null, max: 300 });
+eq('Netto angehängte Grenze', PB('8:00<9:00 h').nettoB, { v: 480, fix: false, min: null, max: 540 });
+eq('Netto ohne Anweisung', PB('8:00 h').nettoB, null);
+const WD = (pre, extra) => TEMPLATE.replace('Netto: 8:00 h', 'Netto: ' + (pre.n || '8:00') + ' h').replace('Rest:  h', 'Rest: ' + (pre.r || '') + ' h') + (extra || '');
+const nw = (descs) => ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']
+  .map((d, i) => day(d, 'Florian 07:00 - 16:00', { desc: descs[i] || TEMPLATE }));
+const NW = (descs, today) => A.computeWeek(nw(descs), { today: today || '2026-12-14', mode: 'start', startMin: T(7, 0), state: null });
+let N = NW([null, null, WD({ n: '*9:00' })]);
+eq('Netto *9:00 Mi: Ende 17:00', N.days[2].title, 'Florian 07:00 - %17:00');
+eq('Netto *9:00 Mi: bleibt im Formular', /Netto: \*9:00 h/.test(N.days[2].desc), true);
+eq('Netto *9:00 Mi: Fr gleicht aus (7:00)', A.fmtHM(N.days[4].netto), '7:00');
+N = NW([null, null, null, WD({ r: '< 5:00' })]);
+eq('Rest <5:00 Do: Do 11:00', A.fmtHM(N.days[3].netto), '11:00');
+eq('Rest <5:00 Do: Fr 5:00', A.fmtHM(N.days[4].netto), '5:00');
+eq('Rest <5:00 Do: Formular', /Rest: <5:00 h/.test(N.days[3].desc), true);
+N = NW([null, null, null, WD({ r: '<12:00' })]);
+eq('Rest <12:00 greift nicht: Wert + Grenze', /Rest: 8:00<12:00 h/.test(N.days[3].desc), true);
+N = NW([null, null, null, null, WD({ n: '<5:00' })]);
+eq('Netto <5:00 Fr: Do übernimmt 3 h', [A.fmtHM(N.days[3].netto), A.fmtHM(N.days[4].netto)], ['11:00', '5:00']);
+N = NW([null, null, null, null, WD({ r: '*2:00' })]);
+eq('Rest *2:00 Fr: Woche endet bei 38 h', A.fmtHM(N.days[4].netto), '6:00');
+// Beispiel: Mo/Di je 13 h Ist, heute Mi Netto *9:00 und Rest <5:00 → Woche 35:00, Do/Fr teilen sich 5 h
+const ex = nw([null, null, WD({ n: '*9:00', r: '< 5:00' })]);
+ex[0].title = ex[1].title = 'Florian 07:00 - 21:00';
+N = A.computeWeek(ex, { today: '2026-12-16', mode: 'start', startMin: T(7, 0), state: null });
+eq('Beispiel Mi: Ende 17:00, Woche 35, Rest 5', [N.days[2].title, A.fmtHM(N.days[2].woche), A.fmtHM(N.days[2].rest)], ['Florian 07:00 - %17:00', '35:00', '5:00']);
+eq('Beispiel Mi: Formular', N.days[2].desc.split('\n').slice(0, 4).join(' | '), 'Pause: 60 min | Netto: *9:00 h | Woche: 35:00 / 40:00 h | Rest: <5:00 h');
+eq('Beispiel Do/Fr', [A.fmtHM(N.days[3].netto), A.fmtHM(N.days[4].netto)], ['5:00', '0:00']);
+// Rest-Anweisung, die der Tag selbst nicht erfüllen kann (Netto fest): Tage davor gleichen aus
+N = NW([null, null, WD({ n: '*9:00', r: '<5:00' })]);
+eq('Rest am festen Tag: Di übernimmt', [A.fmtHM(N.days[1].netto), A.fmtHM(N.days[2].rest)], ['18:00', '5:00']);
+// stabil beim zweiten Lauf
+const N2 = A.computeWeek(N.days.map(d => day(d.date, d.title, { desc: d.desc })), { today: '2026-12-14', mode: 'start', startMin: T(7, 0), state: N.state });
+eq('Netto/Rest stabil', N2.days.map(d => d.changed), [false, false, false, false, false]);
+// Ist-Tage verlieren die Anweisung
+N = NW([WD({ n: '*9:00' })], '2026-12-15');
+eq('Ist-Tag ohne Anweisung', /Netto: 8:00 h/.test(N.days[0].desc), true);
+
 // Wochensoll explizit (z. B. 38,5 h bei 5 × 8 h Plan)
 A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
 eq('Wochensoll explizit', A.fmtHM(A.defaultWeekSoll()), '38:30');
