@@ -1,0 +1,42 @@
+# Erstellt automatisch ein GitHub-Release, sobald auf main eine neue Versionsnummer in VERSION steht.
+# Ablauf für Entwickler: VERSION erhöhen (z. B. 1.0.0 -> 1.1.0), committen, pushen. Fertig.
+# Die PCs mit AutoUpdate holen sich das Release beim nächsten ersten PC-Start des Tages.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version lesen
+        id: v
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION ungültig: $v"; exit 1; }
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tests der Rechenlogik
+        if: steps.v.outputs.exists != 'true'
+        run: node apps-script/test.js | tee test.log && ! grep -q '^FAIL' test.log
+
+      - name: Paket bauen und Release anlegen
+        if: steps.v.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git archive --format=zip --prefix=AutoTiming/ -o AutoTiming.zip HEAD
+          gh release create "${{ steps.v.outputs.tag }}" AutoTiming.zip \
+            --title "AutoTiming ${{ steps.v.outputs.tag }}" --generate-notes --target "$GITHUB_SHA"

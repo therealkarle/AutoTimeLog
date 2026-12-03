@@ -36,6 +36,19 @@ if (-not $Force -and (Test-Path $stateFile)) {
 $config = Read-AtConfig
 if (-not $config) { Write-AtLog "config.json fehlt in $PSScriptRoot. Install-AutoTiming ausführen."; exit 1 }
 
+# Update-Prüfung als eigener, unsichtbarer Prozess (blockiert den Start nicht und darf diese Skripte ersetzen).
+# Upgrade-AutoTiming prüft selbst AutoUpdate und die 20-Stunden-Sperre.
+function Start-AtUpgradeCheck {
+    if ($config.AutoUpdate -eq $false -or $Trigger -eq 'Test') { return }
+    $upg = Join-Path $PSScriptRoot 'Upgrade-AutoTiming.ps1'
+    if (-not (Test-Path $upg)) { return }
+    try {
+        Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden `
+            -ArgumentList "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$upg`" -Geplant"
+    }
+    catch { Write-AtLog "Update-Prüfung nicht gestartet: $($_.Exception.Message)" }
+}
+
 $payload = @{ action = 'start'; ts = $now.ToString('yyyy-MM-ddTHH:mm:sszzz'); trigger = $Trigger }
 
 $maxTries = 5
@@ -53,6 +66,7 @@ for ($i = 1; $i -le $maxTries; $i++) {
                 'no_event'    { Write-AtLog 'Kein Arbeitstag laut Einstellungen und kein Tagestermin vorhanden.' }
                 default       { Write-AtLog ("Status: {0}" -f $res.status) }
             }
+            Start-AtUpgradeCheck
             exit 0
         }
         Write-AtLog ("Fehler vom Server: {0}" -f (Format-AtError $res))

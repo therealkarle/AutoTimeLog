@@ -11,6 +11,12 @@
   Keine Rückfragen, vorhandene config.json bzw. Vorlage wird unverändert übernommen.
 .PARAMETER OhneAufgabe
   Nur Konfiguration prüfen und Dateien installieren, keine geplante Aufgabe anlegen.
+.PARAMETER WebAppUrl
+  Web-App-Adresse vorgeben (Setup-AutoTiming übergibt sie), die Abfrage entfällt.
+.PARAMETER Token
+  Token vorgeben (Setup-AutoTiming übergibt ihn), die Abfrage entfällt.
+.PARAMETER KeinePause
+  Am Ende nicht auf Enter warten (Aufruf aus Setup-AutoTiming oder Upgrade-AutoTiming).
 .PARAMETER Uninstall
   Entfernt die geplante Aufgabe (Dateien und Log bleiben erhalten).
 #>
@@ -18,6 +24,9 @@ param(
     [string]$Vorlage,
     [switch]$Unattended,
     [switch]$OhneAufgabe,
+    [string]$WebAppUrl,
+    [string]$Token,
+    [switch]$KeinePause,
     [switch]$Uninstall
 )
 
@@ -70,6 +79,10 @@ $url = Get-AtDefault 'WebAppUrl' ''
 if ($url -match 'DEINE_DEPLOYMENT_ID') { $url = '' }
 $token = Get-AtDefault 'Token' ''
 if ($token -match 'TOKEN_AUS') { $token = '' }
+$presetConnection = [bool]($WebAppUrl -and $Token)
+if ($WebAppUrl) { $url = $WebAppUrl }
+if ($Token) { $token = $Token }
+$autoUpdate = [bool](Get-AtDefault 'AutoUpdate' $true)
 
 $s = [ordered]@{
     Name                = Get-AtDefault 'Einstellungen.Name' ''
@@ -95,11 +108,16 @@ if (-not $Unattended) {
     Write-Host 'Enter übernimmt den Wert in eckigen Klammern.'
     Write-Host ''
     Write-Host '1) Verbindung zur eigenen Web-App (aus dem Apps-Script-Projekt, siehe README)' -ForegroundColor Cyan
-    $url = Read-AtValue 'Web-App-URL' $url '^https://script\.google\.com/.+/exec$' 'Erwartet: https://script.google.com/macros/s/…/exec'
-    $tokShown = if ($token) { $token.Substring(0, 4) + '… (Enter = behalten)' } else { '' }
-    $t = (Read-Host "Token$(if ($tokShown) { " [$tokShown]" })").Trim()
-    if ($t) { $token = $t }
-    while (-not $token) { $token = (Read-Host 'Token (aus der Funktion einrichten)').Trim() }
+    if ($presetConnection) {
+        Write-Host "Web-App-URL und Token vom Setup übernommen."
+    }
+    else {
+        $url = Read-AtValue 'Web-App-URL' $url '^https://script\.google\.com/.+/exec$' 'Erwartet: https://script.google.com/macros/s/…/exec'
+        $tokShown = if ($token) { $token.Substring(0, 4) + '… (Enter = behalten)' } else { '' }
+        $t = (Read-Host "Token$(if ($tokShown) { " [$tokShown]" })").Trim()
+        if ($t) { $token = $t }
+        while (-not $token) { $token = (Read-Host 'Token (aus der Funktion einrichten)').Trim() }
+    }
 
     Write-Host ''
     Write-Host '2) Arbeitszeitmodell' -ForegroundColor Cyan
@@ -136,10 +154,26 @@ if (-not $Unattended) {
     if ($s.EndeNachTerminen) {
         $s.TermineBis = Read-AtValue 'Dabei nur Termine zählen, die spätestens enden um (hh:mm, "-" = alle)' $s.TermineBis '^(-|\d{1,2}:\d{2})$' 'Beispiel: 18:00'
     }
+
+    Write-Host ''
+    Write-Host '3) Updates' -ForegroundColor Cyan
+    $ja = Read-AtValue 'Neue Versionen automatisch installieren (einmal täglich beim ersten PC-Start)? (j/n)' $(if ($autoUpdate) { 'j' } else { 'n' }) '^[jJnN]'
+    $autoUpdate = $ja -match '^[jJ]'
 }
 if (-not $s.Wochensoll) { $s.Remove('Wochensoll') }
 
-$config = [pscustomobject][ordered]@{ WebAppUrl = $url; Token = $token; Einstellungen = [pscustomobject]$s }
+# Übrige Schlüssel (AutoUpdate, UpdateRepo, GitHubToken, ScriptId, DeploymentId …) bleiben erhalten,
+# neue Schlüssel aus der Vorlage kommen mit ihrem Standardwert dazu.
+$c = [ordered]@{ WebAppUrl = $url; Token = $token; AutoUpdate = $autoUpdate }
+foreach ($src in $existing, $template) {
+    if (-not $src) { continue }
+    foreach ($p in $src.PSObject.Properties) {
+        if ($p.Name -in 'WebAppUrl', 'Token', 'AutoUpdate', 'Einstellungen' -or $c.Contains($p.Name)) { continue }
+        $c[$p.Name] = $p.Value
+    }
+}
+$c.Einstellungen = [pscustomobject]$s
+$config = [pscustomobject]$c
 if (-not $config.WebAppUrl -or -not $config.Token -or -not $s.Name) {
     throw 'Web-App-URL, Token und Name sind Pflicht. Assistent ohne -Unattended ausführen.'
 }
@@ -159,12 +193,7 @@ $res.settings | Format-List | Out-String | Write-Host
 # ---------- Dateien installieren ----------
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 if ((Resolve-Path $PSScriptRoot).Path -ne (Resolve-Path $installDir).Path) {
-    foreach ($f in 'AutoTiming.Common.ps1', 'Start-AutoTiming.ps1', 'Update-AutoTiming.ps1', 'Install-AutoTiming.ps1',
-                   'Abgleich-Mittagspause.ps1', 'Abgleich-Mittagspause.bat',
-                   'Einrichten-Aktualisierung.ps1', 'Einrichten-Aktualisierung.bat', 'Kalender-Aktualisieren.bat') {
-        Copy-Item (Join-Path $PSScriptRoot $f) $installDir -Force
-    }
-    Get-ChildItem $installDir -Filter *.ps1 | Unblock-File
+    Copy-AtFiles $PSScriptRoot $installDir
 }
 Save-AtConfig $config $installDir
 if ($OhneAufgabe) { "Installiert in $installDir (ohne geplante Aufgabe)."; return }
@@ -227,4 +256,5 @@ Write-Host "Installiert in: $installDir"
 Write-Host "Log:            $installDir\autotiming.log"
 Write-Host "Woche neu rechnen: $installDir\Update-AutoTiming.ps1"
 Write-Host 'Einstellungen ändern: Install-AutoTiming erneut ausführen.'
-if (-not $Unattended -and $Host.Name -eq 'ConsoleHost') { Read-Host 'Enter zum Schließen' | Out-Null }
+Write-Host ("Automatische Updates: {0} (Version {1})" -f $(if ($config.AutoUpdate) { 'an' } else { 'aus' }), (Get-AtVersion $installDir))
+if (-not $Unattended -and -not $KeinePause -and $Host.Name -eq 'ConsoleHost') { Read-Host 'Enter zum Schließen' | Out-Null }

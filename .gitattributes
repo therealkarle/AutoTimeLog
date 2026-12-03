@@ -1,0 +1,8 @@
+.github export-ignore
+.gitattributes export-ignore
+.clasp.example.json export-ignore
+.claspignore export-ignore
+apps-script/test.js export-ignore
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf

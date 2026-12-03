@@ -7,6 +7,7 @@
  *   {token, action:"settings"}                     // Einstellungen prüfen und speichern, Konto melden
  *   {token, action:"future", source:"lunch"|"day"|"newest", weeks:4, dryRun:true}
  *                                                  // Pause künftiger Tage abgleichen (Vorschau mit dryRun)
+ *   {action:"claim"}                               // ohne Token: einmalige Tokenübergabe an das Setup
  *
  * Formular je Tagestermin (ganztägig, Titel "<Name> HH:MM-HH:MM"):
  *   Pause: 60 min
@@ -756,7 +757,9 @@ function doGet(e) {
 
 function handle_(req) {
   var props = PropertiesService.getScriptProperties();
+  if (req.action === 'claim') return json_(claimToken_(props));
   if (!req.token || req.token !== props.getProperty('TOKEN')) return json_({ ok: false, error: 'unauthorized' });
+  if (props.getProperty('TOKEN_UNCLAIMED')) props.deleteProperty('TOKEN_UNCLAIMED');   // Token ist in Gebrauch
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return json_({ ok: false, error: 'busy' });
@@ -778,6 +781,18 @@ function handle_(req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Einmalige Tokenübergabe an Setup-AutoTiming.ps1: Nur in den ersten 60 Minuten nach "einrichten"
+ * und nur, solange der Token noch nie benutzt wurde. Danach liefert claim nichts mehr.
+ */
+function claimToken_(props) {
+  var since = Number(props.getProperty('TOKEN_UNCLAIMED') || 0);
+  var token = props.getProperty('TOKEN');
+  if (!token || !since || Date.now() - since > 60 * 60 * 1000) return { ok: false, error: 'claim_closed' };
+  props.deleteProperty('TOKEN_UNCLAIMED');
+  return { ok: true, token: token, account: CalendarApp.getDefaultCalendar().getId() };
 }
 
 /**
@@ -979,7 +994,11 @@ function manualRecalcLastWeek() { loadSettings_(null); Logger.log(JSON.stringify
 function einrichten() {
   var props = PropertiesService.getScriptProperties();
   var t = props.getProperty('TOKEN');
-  if (!t) { t = Utilities.getUuid().replace(/-/g, ''); props.setProperty('TOKEN', t); }
+  if (!t) {
+    t = Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('TOKEN', t);
+    props.setProperty('TOKEN_UNCLAIMED', String(Date.now()));   // Setup-AutoTiming darf ihn einmal abholen
+  }
   Logger.log('Konto:    ' + CalendarApp.getDefaultCalendar().getId());
   Logger.log('Kalender: ' + CalendarApp.getDefaultCalendar().getName());
   Logger.log('TOKEN:    ' + t);

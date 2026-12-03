@@ -1,9 +1,12 @@
 ﻿<#
 .SYNOPSIS
-  Gemeinsame Funktionen für Start-, Update- und Install-AutoTiming.ps1 (per Dot-Sourcing geladen).
+  Gemeinsame Funktionen aller AutoTiming-Skripte (per Dot-Sourcing geladen).
 #>
 
 $AtDataDir = Join-Path $env:LOCALAPPDATA 'AutoTiming'
+$AtDefaultRepo = 'therealkarle/AutoTimeLog'
+# Windows PowerShell 5.1 spricht ohne diese Zeile kein TLS 1.2 (GitHub, nodejs.org)
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 function Read-AtConfig([string]$dir = $PSScriptRoot) {
     $path = Join-Path $dir 'config.json'
@@ -32,7 +35,36 @@ function Invoke-AtApi($config, [hashtable]$payload, [int]$TimeoutSec = 60) {
 }
 
 function Format-AtError($res) {
+    if ($res -is [string]) {
+        return 'Web-App antwortet nicht mit JSON. Meist fehlt die Google-Berechtigung: im Apps-Script-Editor die Funktion "einrichten" ausführen und Zugriff erlauben.'
+    }
     if ($res.error -eq 'settings') { return 'Einstellungen ungültig: ' + ($res.details -join '; ') }
     if ($res.error -eq 'unauthorized') { return 'Token passt nicht zur Web-App (config.json prüfen).' }
     return [string]$res.error
+}
+
+<# Installierte Version (Datei VERSION), 0.0.0 wenn unbekannt. #>
+function Get-AtVersion([string]$dir = $PSScriptRoot) {
+    $f = Join-Path $dir 'VERSION'
+    if (Test-Path $f) {
+        $v = (Get-Content $f -Raw).Trim().TrimStart('v')
+        try { return [version]$v } catch { }
+    }
+    return [version]'0.0.0'
+}
+
+<#
+  Kopiert alle Programmdateien eines Pakets (Repo-Stand oder entpacktes Release) in den
+  Installationsordner. Nutzerdaten (config.json, Log, Status, gas\) werden nie angefasst.
+#>
+function Copy-AtFiles([string]$source, [string]$target) {
+    New-Item -ItemType Directory -Force -Path $target, (Join-Path $target 'apps-script') | Out-Null
+    Get-ChildItem $source -File | Where-Object {
+        $_.Extension -in '.ps1', '.bat', '.cmd', '.md' -or $_.Name -in 'VERSION', 'LICENSE', 'config.example.json'
+    } | Copy-Item -Destination $target -Force
+    foreach ($f in 'Code.gs', 'appsscript.json') {
+        $src = Join-Path $source "apps-script\$f"
+        if (Test-Path $src) { Copy-Item $src (Join-Path $target 'apps-script') -Force }
+    }
+    Get-ChildItem $target -Filter *.ps1 | Unblock-File
 }
