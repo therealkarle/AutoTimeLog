@@ -7,3 +7,8 @@ apps-script/test.js export-ignore
 *.bat text eol=crlf
 *.cmd text eol=crlf
 build export-ignore
+mac/** text eol=lf
+*.sh text eol=lf
+*.command text eol=lf
+build/macos/** text eol=lf
+*.mjs text eol=lf

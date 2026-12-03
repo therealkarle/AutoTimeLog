@@ -1,7 +1,11 @@
 # Erstellt automatisch ein GitHub-Release, sobald auf main eine neue Versionsnummer in VERSION steht.
 # Ablauf für Entwickler: VERSION erhöhen (z. B. 1.0.0 -> 1.1.0), committen, pushen. Fertig.
-# Release-Dateien: AutoTiming-Setup.exe (Doppelklick-Einrichtung) und AutoTiming.zip (Paket für Updates).
-# Die PCs mit AutoUpdate holen sich das Release beim nächsten ersten PC-Start des Tages.
+# Release-Dateien:
+#   AutoTiming-Setup.exe   Windows, Doppelklick-Einrichtung (gebaut auf windows-latest)
+#   AutoTiming-macOS.pkg   macOS-Installer, Installation ohne Adminrechte (gebaut und testinstalliert auf macos-latest)
+#   AutoTiming.zip         Paket für die automatischen Updates beider Plattformen
+# Manuell (Actions → Release → Run workflow) mit "nur_bauen" entstehen nur Artefakte zum Testen, kein Release.
+# Die Rechner mit AutoUpdate holen sich das Release beim nächsten ersten Start des Tages.
 name: Release
 
 on:
@@ -9,16 +13,21 @@ on:
     branches: [main]
     paths: [VERSION]
   workflow_dispatch:
+    inputs:
+      nur_bauen:
+        description: Nur bauen und als Artefakt ablegen, kein Release anlegen
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+  vorbereiten:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      bauen: ${{ steps.v.outputs.bauen }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,23 +37,83 @@ jobs:
           v="$(tr -d '[:space:]' < VERSION)"
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION ungültig: $v"; exit 1; }
           echo "tag=v$v" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null && [[ "${{ inputs.nur_bauen }}" != "true" ]]; then
+            echo "Release v$v gibt es schon, nichts zu tun."
+            echo "bauen=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "bauen=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Tests der Rechenlogik
-        if: steps.v.outputs.exists != 'true'
-        run: node apps-script/test.js | tee test.log && ! grep -q '^FAIL' test.log
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.bauen == 'true'
+        with:
+          node-version: 22
+
+      - name: Tests der Rechenlogik und des Mac-Clients
+        if: steps.v.outputs.bauen == 'true'
+        run: |
+          node apps-script/test.js | tee test.log && ! grep -q '^FAIL' test.log
+          node mac/autotiming.mjs selftest
+
+  windows:
+    needs: vorbereiten
+    if: needs.vorbereiten.outputs.bauen == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Paket und Setup-EXE bauen
-        if: steps.v.outputs.exists != 'true'
         shell: powershell
         run: .\build\Build-SetupExe.ps1 -OutDir dist
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/AutoTiming-Setup.exe
+            dist/AutoTiming.zip
+
+  macos:
+    needs: vorbereiten
+    if: needs.vorbereiten.outputs.bauen == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer bauen
+        run: bash build/Build-MacPkg.sh dist
+
+      - name: Testinstallation und Selbsttest
+        run: |
+          zsh -n mac/run.sh
+          for f in mac/*.command mac/get.sh; do zsh -n "$f"; done
+          installer -pkg dist/AutoTiming-macOS.pkg -target CurrentUserHomeDirectory
+          app="$HOME/Applications/AutoTiming"
+          ls -la "$app"
+          test -x "$app/AutoTiming-Setup.command"
+          test -f "$app/apps-script/Code.gs"
+          "$app/run.sh" selftest
+          AUTOTIMING_DATA="$RUNNER_TEMP/at" "$app/run.sh" tick; echo "tick ohne Einrichtung: $?"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/AutoTiming-macOS.pkg
+
+  release:
+    needs: [vorbereiten, windows, macos]
+    if: inputs.nur_bauen != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Release anlegen
-        if: steps.v.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.vorbereiten.outputs.tag }}
         run: |
-          gh release create "${{ steps.v.outputs.tag }}" dist/AutoTiming-Setup.exe dist/AutoTiming.zip \
-            --title "AutoTiming ${{ steps.v.outputs.tag }}" --generate-notes --target "$GITHUB_SHA"
+          gh release create "$TAG" dist/AutoTiming-Setup.exe dist/AutoTiming-macOS.pkg dist/AutoTiming.zip \
+            --repo "$GITHUB_REPOSITORY" --title "AutoTiming $TAG" --generate-notes --target "$GITHUB_SHA"

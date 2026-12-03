@@ -13,7 +13,9 @@ Setzt beim ersten PC-Start des Tages die Startzeit im eigenen Zeiterfassungsterm
 | `Install-AutoTiming.cmd` / `.ps1` | PC | Assistent: Verbindung, Arbeitszeitmodell, geplante Aufgabe |
 | `Upgrade-AutoTiming.bat` / `.ps1` | PC | Neueste Version aus den GitHub-Releases installieren (auch automatisch) |
 | `AutoTiming.Clasp.ps1` | PC | Node.js/clasp bereitstellen, Apps Script hochladen und bereitstellen |
-| `build/` | Entwicklung | `SetupLauncher.cs` und `Build-SetupExe.ps1` für die Setup-EXE |
+| `AutoTiming-macOS.pkg` | Release | macOS-Installer, Installation ohne Adminrechte, startet danach das Setup |
+| `mac/` | Mac | Mac-Client (`autotiming.mjs`, Node.js) mit Doppelklick-Startern `*.command`, siehe [macOS](#macos) |
+| `build/` | Entwicklung | `SetupLauncher.cs` und `Build-SetupExe.ps1` für die Setup-EXE, `Build-MacPkg.sh` und `macos/` für den Mac-Installer |
 | `VERSION` | Repo | Versionsnummer; eine Erhöhung auf `main` erzeugt automatisch ein Release |
 | `Start-AutoTiming.ps1` | PC | Meldet den ersten PC-Start des Tages |
 | `Update-AutoTiming.ps1` | PC | Woche neu berechnen (manuell oder mit `-Geplant` durch die Aufgabenplanung) |
@@ -91,8 +93,37 @@ Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellu
 **Einstellungen ändern:** Assistent erneut starten (`%LOCALAPPDATA%\AutoTiming\Install-AutoTiming.ps1` oder wieder das `.cmd`). Bisherige Werte sind vorbelegt. Alternativ `config.json` dort direkt bearbeiten; sie wird bei jedem Aufruf mitgeschickt. Änderungen gelten ab der laufenden Woche.
 
 
+## macOS
+Gleiche Web-App, gleiche `config.json`, gleiche Abläufe wie unter Windows. Der Mac-Client ist ein Node.js-Skript (`mac/autotiming.mjs`); fehlt Node.js ab Version 20, lädt das Setup eine portable Version (Prüfsumme von nodejs.org) nach `~/Library/Application Support/AutoTiming/tools`.
+
+**Einrichtung:**
+1. `AutoTiming-macOS.pkg` aus dem neuesten GitHub-Release laden und öffnen. Installiert wird nur für den eigenen Benutzer nach `~/Applications/AutoTiming`, ohne Administratorrechte.
+   Das Paket ist nicht signiert: Meldet macOS „kann nicht geöffnet werden“, unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** bestätigen (ältere macOS-Versionen: Rechtsklick auf das Paket → Öffnen).
+   Ohne Installer, im Terminal: `zsh -c "$(curl -fsSL https://raw.githubusercontent.com/therealkarle/AutoTimeLog/main/mac/get.sh)"`
+2. Nach der Installation öffnet sich das Setup im Terminal, Ablauf wie unter Windows (Apps Script API, Google-Anmeldung, `einrichten` im Editor, Assistent, Tagestermine, tägliche Neuberechnung).
+
+**Installiert** wird nach `~/Library/Application Support/AutoTiming` (Skripte, `config.json`, `autotiming.log`, `tools/`, `gas/`). Die Aufgaben sind launchd-Agenten in `~/Library/LaunchAgents`:
+- `io.github.therealkarle.autotiming.start`: läuft bei Anmeldung und danach jede Minute, beendet sich aber sofort, wenn heute schon gemeldet wurde oder der Mac seit über 2 Minuten unbenutzt ist. Damit zählt die erste Aktivität des Tages, auch nach Ruhezustand oder Entsperren (launchd kennt dafür keine eigenen Auslöser). Fällt das Netz aus, bleibt die zuerst erkannte Startzeit erhalten und wird jede Minute erneut gesendet.
+- `io.github.therealkarle.autotiming.aktualisierung`: tägliche Neuberechnung zu festen Uhrzeiten; verpasste Zeitpunkte holt macOS nach dem Aufwachen nach.
+
+**Doppelklick-Starter** in `~/Library/Application Support/AutoTiming` und `~/Applications/AutoTiming`:
+
+| Datei | Entspricht unter Windows |
+|---|---|
+| `AutoTiming-Setup.command` (`--verknuepfen` im Terminal) | `Setup-AutoTiming.cmd` |
+| `AutoTiming-Einstellungen.command` | `Install-AutoTiming.cmd` |
+| `Kalender-Aktualisieren.command` | `Kalender-Aktualisieren.bat` |
+| `Termine-Planen.command` | `Termine-Planen.bat` |
+| `Abgleich-Mittagspause.command` | `Abgleich-Mittagspause.bat` |
+| `Einrichten-Aktualisierung.command` | `Einrichten-Aktualisierung.bat` |
+| `Upgrade-AutoTiming.command` | `Upgrade-AutoTiming.bat` |
+
+Parameter wie unter Windows, in Kleinschreibung mit `--`, z. B. `run.sh plan --wochen 12 --beginn 07:30 --ja`, `run.sh aktualisierung --zeiten "09:00,17:00"`, `run.sh install --uninstall`.
+
+**Fehlersuche:** Log `~/Library/Application Support/AutoTiming/autotiming.log`, Test `"~/Library/Application Support/AutoTiming/run.sh" start --trigger Test --force`, Status der Agenten `launchctl list | grep autotiming`.
+
 ## Voraussetzungen und Grenzen
-- Windows mit PowerShell 5.1 (Standard), Google-Konto mit Kalender.
+- Windows mit PowerShell 5.1 (Standard) oder macOS 12 und neuer, Google-Konto mit Kalender.
 - Die Workspace-Verwaltung muss Web-Apps mit Zugriff „Jeder“ erlauben. Ist nur „Jeder in der Organisation“ freigegeben, kann der PC die Web-App ohne Anmeldung nicht aufrufen.
 - Der Token schützt die öffentliche Web-App-URL; `config.json` nicht weitergeben. Neuer Token: Funktion `setupToken` ausführen, dann Assistent erneut starten.
 
@@ -106,9 +137,11 @@ Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellu
 ## Release erstellen
 1. Änderungen auf `main` bringen, `node apps-script/test.js` muss ohne `FAIL` laufen.
 2. `VERSION` erhöhen (z. B. `1.0.0` → `1.1.0`), committen, pushen.
-3. Der Workflow `.github/workflows/release.yml` testet, baut `AutoTiming.zip` (ohne Tests und Entwicklungsdateien, siehe `.gitattributes`) und `AutoTiming-Setup.exe` und legt das Release `v1.1.0` an.
+3. Der Workflow `.github/workflows/release.yml` testet, baut `AutoTiming.zip` (ohne Tests und Entwicklungsdateien, siehe `.gitattributes`) und `AutoTiming-Setup.exe` auf Windows sowie `AutoTiming-macOS.pkg` auf macOS (inkl. Testinstallation) und legt das Release `v1.1.0` an.
 
-Setup-EXE lokal bauen (nur Git und .NET Framework 4 nötig): `build\Build-SetupExe.ps1`, Ergebnis in `build\out`. Enthalten ist der committete Stand (`-Ref` für einen anderen). Die PCs ziehen es beim nächsten ersten PC-Start des Tages.
+Nur testen ohne Release: Actions → Release → „Run workflow“ mit „nur_bauen“, die Dateien liegen dann als Artefakte am Lauf.
+
+Setup-EXE lokal bauen (nur Git und .NET Framework 4 nötig): `build\Build-SetupExe.ps1`, Ergebnis in `build\out`. Mac-Installer lokal auf einem Mac: `build/Build-MacPkg.sh`. Enthalten ist der committete Stand (`-Ref` für einen anderen). Die PCs ziehen es beim nächsten ersten PC-Start des Tages.
 
 ## Entwicklung mit clasp
 Wer den Apps-Script-Code per [clasp](https://github.com/google/clasp) hochladen will: `.clasp.example.json` nach `.clasp.json` kopieren und die eigene Script-ID eintragen (Apps-Script-Editor → Projekteinstellungen). `.clasp.json` bleibt lokal und wird nicht eingecheckt.

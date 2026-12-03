@@ -1,0 +1,13 @@
+#!/bin/bash
+# Läuft nach der Installation von AutoTiming-macOS.pkg (als angemeldeter Benutzer, Installation in ~/Applications).
+# Öffnet das Setup im Terminal. Bei Installation per Kommandozeile (installer -pkg …) wird nichts geöffnet.
+for d in "$HOME/Applications/AutoTiming" "${2:-}/Applications/AutoTiming" "/Applications/AutoTiming"; do
+  if [ -f "$d/AutoTiming-Setup.command" ]; then dir="$d"; break; fi
+done
+[ -n "${dir:-}" ] || exit 0
+chmod 755 "$dir/"*.command "$dir/run.sh" "$dir/autotiming.mjs" 2>/dev/null
+xattr -dr com.apple.quarantine "$dir" 2>/dev/null
+if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
+  /usr/bin/open -a Terminal "$dir/AutoTiming-Setup.command" || true
+fi
+exit 0
