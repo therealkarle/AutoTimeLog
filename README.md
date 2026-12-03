@@ -83,6 +83,51 @@ Die Zeichen stehen direkt vor der Uhrzeit, ohne Leerzeichen. `%` betrifft nur da
 
 Alle Regeln und Felder des Termins: [FORMULAR.md](FORMULAR.md).
 
+### Terminbeschreibung: Pause, Abzug, Zusatz und Wochensoll
+Die Beschreibung des Tagestermins hat ein festes Formular. Die Felder über `---` füllt das Skript, die Felder darunter und die Pause dürfen von Hand geändert werden. Notizen nach `Zusatz:` bleiben immer erhalten.
+
+```
+Pause: 30 min
+Netto: 8:00 h
+Woche: 24:00 / 40:00 h
+Rest: 16:00 h
+
+---
+
+Abzug: 120 min
+Zusatz: 0 min
+Zahnarzt
+```
+
+| Feld | Gepflegt von | Wirkung |
+|---|---|---|
+| `Pause` | Skript, änderbar | Tatsächliche Pause in Minuten (auch `1:15 h`). Ein von Hand eingetragener Wert bleibt stehen. |
+| `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
+| `Woche` | Skript / Nutzer | Vor `/` die Summe Montag bis heute, hinter `/` das Wochensoll (änderbar, siehe unten) |
+| `Rest` | Skript | Wochensoll − Woche |
+| `Abzug` | Nutzer | Unterbrechung innerhalb von Start–Ende, z. B. Arzttermin. Zählt nicht als Arbeitszeit. |
+| `Zusatz` | Nutzer | Arbeit außerhalb von Start–Ende, z. B. im Zug oder abends. Zählt zusätzlich. |
+
+**Abzug und Zusatz verschieben das Ende:** An geplanten Tagen (heute und künftig) verlängert ein Abzug das vorgeschlagene Ende um dieselbe Zeit, ein Zusatz verkürzt es. Beispiel: Tagessoll 8:00, Start 07:30, Pause 30 min, `Zusatz: 60 min` → Ende `%15:00` statt `%16:00`. An vergangenen Tagen ändern beide nur Netto und Wochenstand, die übrigen geplanten Tage der Woche gleichen aus.
+
+#### Pause: Vorgabe, Mittagspausentermin und Abgleich
+- **Vorgabe:** Dauer des Kalendertermins „Mittagspause“ des jeweiligen Tages, ohne Termin die *Standardpause*. Jeder Tag wird einzeln gelesen, eine längere Mittagspause am Dienstag zählt also nur am Dienstag.
+- **Keine Pause an kurzen Tagen:** Liegt die Arbeitszeit unter *Pause ab Tagessoll* (z. B. Halbtag 4:00 bei Grenze 6:00), wird keine Pause angesetzt.
+- **Pause nach Uhrzeit (*Mittagspause um*):** Statt der Stundengrenze entscheidet die Lage der Mittagspause. Endet der Tag spätestens zu ihrem Beginn oder beginnt er danach, gibt es keine Pause; endet er mitten darin, zählt nur der Teil bis zum Ende. Beispiel `12:00`, Halbtag 4:00: Start 07:00 → Ende 11:00 ohne Pause, Start 09:00 → Ende 14:00 mit Pause.
+- **Abgleich in beide Richtungen:** Wird der Mittagspausentermin verlängert oder gekürzt, übernimmt `Pause:` beim nächsten Lauf die neue Dauer. Wird `Pause:` im Tagestermin geändert, verschiebt das Skript das Ende des Mittagspausentermins, der Beginn bleibt. Bei `Pause: 0` bleibt der Termin unverändert.
+- **Beide geändert:** Es gilt die zuletzt gespeicherte Änderung, erkannt am Änderungszeitpunkt der beiden Termine.
+- **Vergangene Tage** ohne bisherigen Abgleich werden nicht rückwirkend angepasst, dort gilt der Wert im Formular.
+- **Mehrere Wochen auf einmal abgleichen:** `Abgleich-Mittagspause.bat` (siehe [Weitere Werkzeuge](#weitere-werkzeuge)) legt für alle künftigen Tage fest, welche Seite gilt: Mittagspausentermin, `Pause:` im Tagestermin oder die jeweils neuere Änderung. Sinnvoll nach dem Anlegen oder Umplanen einer Mittagspausen-Serie.
+- Der Mittagspausentermin zählt nie als letzter Termin des Tages und verlängert das Ende daher nicht.
+
+#### Wochensoll ändern und Woche ausgleichen
+- **Ab einem Tag:** Wert hinter `/` an einem beliebigen Tag ändern, z. B. am Mittwoch `Woche: 16:00 / 32:00 h`. Das neue Soll gilt ab diesem Tag bis Sonntag, Montag und Dienstag behalten 40:00.
+- **Für die ganze Woche:** `/backfill` anhängen (`Woche: 16:00 / 32:00 h /backfill`). Das Soll gilt dann rückwirkend ab Montag, der Marker wird danach entfernt.
+- **Ausgleich am Wochenende:** Der letzte Arbeitstag mit Tagestermin bekommt den Rest bis zum Wochensoll, auch über 8 h bei Minusstunden. Reicht der Rest nicht, wird der Tag davor gekürzt, danach der davor.
+- **Feiertag oder Urlaub:** Tagestermin löschen. Fehlt der Freitag, gleicht der Donnerstag aus. Zusätzlich das Wochensoll senken, z. B. `32:00 h /backfill`, sonst verteilt sich der fehlende Tag auf die übrigen.
+- **Arbeit an einem freien Tag:** Wird an einem Tag mit Tagessoll 0 ein Tagestermin angelegt, gilt der längste Arbeitstag als Tagessoll; die Woche gleicht entsprechend aus.
+- **Wochenabschluss:** Beim ersten Start in einer neuen Woche wird die Vorwoche noch einmal durchgerechnet und abgeschlossen.
+
 ## Einstellungen
 Zum Ändern den Assistenten erneut starten: Windows `Install-AutoTiming.cmd`, macOS `AutoTiming-Einstellungen.command`. Bisherige Werte sind vorbelegt, Änderungen gelten ab der laufenden Woche. Alternativ `config.json` im Installationsordner direkt bearbeiten.
 
