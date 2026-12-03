@@ -67,11 +67,20 @@ Ab dem nächsten Rechnerstart läuft alles automatisch.
 
 ## Im Alltag
 - **Nichts tun:** Rechner einschalten, Startzeit und Feierabend stehen im Kalender.
-- **Ende festlegen:** Uhrzeit im Titel überschreiben, z. B. `Anna 07:30 - 15:00`. Das `%` fällt weg, die übrigen Tage gleichen aus.
-- **Ende wieder berechnen lassen:** `%` davorsetzen, die Uhrzeit löschen oder `auto` schreiben.
-- **Start festhalten** (z. B. Arbeitsbeginn unterwegs): `Anna *07:30 - 16:00`.
-- **Früheste oder späteste Uhrzeit:** `Anna 07:00 - <12:20` (Ende spätestens 12:20), `>15:00` (frühestens).
 - **Sofort neu berechnen:** `Kalender-Aktualisieren.bat` bzw. `Kalender-Aktualisieren.command` doppelklicken.
+
+### Syntax im Kalendertitel: Zeichen steuern Start und Ende
+Die Zeichen stehen direkt vor der Uhrzeit, ohne Leerzeichen. `%` betrifft nur das Ende, `*`, `<` und `>` wirken an Start und Ende und lassen sich kombinieren, z. B. `Anna *07:30 - *15:00`.
+
+| Zeichen | Bedeutung | Beispiel | Wirkung |
+|---|---|---|---|
+| `%` | Vom Skript berechnet | `Anna 07:30 - %16:00` | Ende wird bei jedem Lauf neu berechnet. |
+| *(ohne Zeichen)* | Von Hand festgelegt | `Anna 07:30 - 15:00` | Ende bleibt stehen, die übrigen Tage der Woche gleichen aus. |
+| `%`, leer oder `auto` | Wieder freigeben | `%15:00`, `Anna 07:30 -`, `auto` | Ende wird beim nächsten Lauf wieder berechnet. |
+| `*` | Fixiert | `Anna *07:30 - 16:00` | Start bleibt 07:30, auch bei späterem PC-Start (z. B. Arbeitsbeginn unterwegs). Am Ende hält `*15:00` die Uhrzeit fest, auch wenn sie dem berechneten Wert entspricht. |
+| `<` | Spätestens | `Anna 07:00 - <12:20` | Ende spätestens 12:20. Am Start: `<08:00` setzt bei PC-Start 08:30 den Start auf 08:00. |
+| `>` | Frühestens | `Anna 07:00 - >15:00` | Ende frühestens 15:00. Am Start: `>07:00` setzt bei PC-Start 06:30 den Start auf 07:00. |
+| `%…<…` / `%…>…` | Grenze greift nicht | `Anna 07:00 - %11:45<12:20` | Berechnete Uhrzeit mit angehängter Grenze, beide Grenzen zusammen möglich: `%16:00>15:00<17:00`. |
 
 Alle Regeln und Felder des Termins: [FORMULAR.md](FORMULAR.md).
 
