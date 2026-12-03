@@ -29,13 +29,15 @@
  * Tagessolls die Uhrzeit: Endet der Tag vor der Mittagspause, gibt es keine Pause.
  *
  * Wochenplan: Künftige Arbeitstage bekommen Ende und Netto mit ihrem Tagessoll, der letzte Arbeitstag
- * den Rest bis zum Wochensoll (bei 0 wird der Tag davor gekürzt). Enden werden immer neu berechnet,
- * außer mit "*" vor der Uhrzeit ("Name 07:00-*15:00"). "*" vor dem Start ("Name *07:30-…") hält den Start
+ * den Rest bis zum Wochensoll (bei 0 wird der Tag davor gekürzt). Berechnete Enden schreibt das Skript
+ * mit "%" ("Name 07:00 - %16:00") und rechnet nur diese neu. Ein Ende ohne "%" hat ein Mensch gesetzt und
+ * bleibt stehen (sobald der Tag einmal mit "%" geschrieben wurde, Stand "marked"), ebenso mit "*".
+ * Zählt der Tag als Ist, entfällt das "%". "*" vor dem Start ("Name *07:30-…") hält den Start
  * auch beim PC-Start fest. ">" bzw. "<" vor einer Uhrzeit setzt ein frühestes bzw. spätestes Ende/Start
  * ("Name 06:45-<12:20"); greift die Grenze nicht, steht sie hinter der berechneten Zeit ("11:45<12:20").
  * Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
  * Beim Aktualisieren (recalc) wird auch das heutige Ende neu geplant, solange die aktuelle Uhrzeit
- * davor liegt und es nicht mit "*" fixiert ist; danach zählt der Tag als Ist.
+ * davor liegt und es vom Skript stammt ("%"); danach zählt der Tag als Ist.
  */
 
 /**
@@ -272,20 +274,20 @@ function roundDownGrid(minOfDay) {
  *                          minStart:null, maxStart:null, minEnd:null, maxEnd:null} oder null.
  * "Florian 07:00-" bzw. "Florian 07:00-auto" → end:null (Ende berechnet das Skript).
  */
-var SLOT_RE_ = '([*<>]?)\\s*(\\d{1,2})[:.](\\d{2})((?:\\s*[<>]\\s*\\d{1,2}[:.]\\d{2}){0,2})';
+var SLOT_RE_ = '([*<>%]?)\\s*(\\d{1,2})[:.](\\d{2})((?:\\s*[<>]\\s*\\d{1,2}[:.]\\d{2}){0,2})';
 
 function parseTitle(title) {
   var t = String(title || '');
   var m = t.match(new RegExp(SLOT_RE_ + '\\s*-\\s*' + SLOT_RE_));
   if (m) {
     var a = slot_(m[1], m[2], m[3], m[4]), b = slot_(m[5], m[6], m[7], m[8]);
-    return { start: a.v, end: b.v, fixStart: a.fix, fixEnd: b.fix,
+    return { start: a.v, end: b.v, fixStart: a.fix, fixEnd: b.fix, autoEnd: b.auto, boundEnd: b.bound,
              minStart: a.min, maxStart: a.max, minEnd: b.min, maxEnd: b.max };
   }
   m = t.match(new RegExp(SLOT_RE_ + '\\s*-\\s*(auto)?\\s*$', 'i'));
   if (m) {
     var c = slot_(m[1], m[2], m[3], m[4]);
-    return { start: c.v, end: null, fixStart: c.fix, fixEnd: false,
+    return { start: c.v, end: null, fixStart: c.fix, fixEnd: false, autoEnd: false, boundEnd: false,
              minStart: c.min, maxStart: c.max, minEnd: null, maxEnd: null };
   }
   return null;
@@ -294,7 +296,7 @@ function parseTitle(title) {
 /** Eine Uhrzeit mit Vorzeichen und angehängten Grenzen lesen. */
 function slot_(mark, h, mm, tail) {
   var v = parseInt(h, 10) * 60 + parseInt(mm, 10);
-  var r = { v: v, fix: mark === '*', min: mark === '>' ? v : null, max: mark === '<' ? v : null };
+  var r = { v: v, fix: mark === '*', auto: mark === '%', bound: mark === '<' || mark === '>', min: mark === '>' ? v : null, max: mark === '<' ? v : null };
   var re = /([<>])\s*(\d{1,2})[:.](\d{2})/g, b;
   while ((b = re.exec(tail || ''))) {
     var x = parseInt(b[2], 10) * 60 + parseInt(b[3], 10);
@@ -303,20 +305,37 @@ function slot_(mark, h, mm, tail) {
   return r;
 }
 
-/** Uhrzeit schreiben: fixiert "*", greifende Grenze als Vorzeichen, sonst Grenzen angehängt. */
-function renderSlot_(v, fix, min, max) {
+/**
+ * Uhrzeit schreiben: fixiert "*", greifende Grenze als Vorzeichen, sonst Grenzen angehängt.
+ * auto: vom Skript berechnete Uhrzeit, bekommt "%" (nicht bei greifender Grenze, das Vorzeichen genügt).
+ */
+function renderSlot_(v, fix, min, max, auto) {
   if (fix) return '*' + fmtClock(v);
   min = (min === undefined) ? null : min; max = (max === undefined) ? null : max;
   if (min !== null && v === min) return '>' + fmtClock(v) + (max !== null ? '<' + fmtClock(max) : '');
   if (max !== null && v === max) return '<' + fmtClock(v) + (min !== null ? '>' + fmtClock(min) : '');
-  return fmtClock(v) + (min !== null ? '>' + fmtClock(min) : '') + (max !== null ? '<' + fmtClock(max) : '');
+  return (auto ? '%' : '') + fmtClock(v) + (min !== null ? '>' + fmtClock(min) : '') + (max !== null ? '<' + fmtClock(max) : '');
 }
 
-/** Titel schreiben; Markierungen (*, >, <) aus dem gelesenen Titel t bleiben erhalten. */
-function renderTitle(start, end, t) {
+/**
+ * Titel schreiben; Markierungen (*, >, <) aus dem gelesenen Titel t bleiben erhalten.
+ * autoEnd: Ende wurde vom Skript berechnet → "%" davor.
+ */
+function renderTitle(start, end, t, autoEnd) {
   t = t || {};
   return CONFIG.TITLE_PREFIX + ' ' + renderSlot_(start, t.fixStart, t.minStart, t.maxStart) + ' - ' +
-         renderSlot_(end, t.fixEnd, t.minEnd, t.maxEnd);
+         renderSlot_(end, t.fixEnd, t.minEnd, t.maxEnd, autoEnd);
+}
+
+/**
+ * Ende von Hand festgelegt? Mit "*" immer. Ohne "%" (und ohne "<"/">" davor), sobald das Skript für
+ * diesen Tag schon einmal ein "%"-Ende geschrieben hat (marked). So zählen alte Titel und unberührte
+ * Serientermine bei der Einführung nicht als fest.
+ */
+function manualEnd_(t, marked) {
+  if (!t || t.end === null) return false;
+  if (t.fixEnd) return true;
+  return !!marked && !t.autoEnd && !t.boundEnd;
 }
 
 /** Wert in [min, max] halten (null = keine Grenze). */
@@ -485,6 +504,7 @@ function forcePause_(source, descPause, lunch, lunchNewer) {
 function computeWeek(days, opts) {
   var st = opts.state || {};
   var pauseState = st.pauses || {};
+  var markedState = st.marked || {};
   var parsed = days.map(function (d) {
     var p = parseDescription(d.desc);
     return { date: d.date, title: d.title, desc: d.desc, p: p, t: parseTitle(d.title) };
@@ -507,7 +527,7 @@ function computeWeek(days, opts) {
       kind = 'plan'; planMin = plan > 0 ? plan : maxPlan;
       start = !x.t ? opts.startMin : x.t.fixStart ? x.t.start : clamp_(opts.startMin, x.t.minStart, x.t.maxStart);
     }
-    else if (isToday && x.t && opts.mode === 'recalc' && openToday_(x.t, opts.nowMin)) {
+    else if (isToday && x.t && opts.mode === 'recalc' && openToday_(x.t, opts.nowMin, markedState[x.date])) {
       // heute beim Aktualisieren: Ende neu planen, solange es nicht fixiert und noch nicht erreicht ist
       kind = 'plan'; planMin = plan > 0 ? plan : maxPlan; start = x.t.start;
     }
@@ -521,7 +541,7 @@ function computeWeek(days, opts) {
                lastEnd: (CONFIG.END_AFTER_EVENTS && le !== undefined && le !== null) ? le : null,
                minEnd: x.t ? x.t.minEnd : null, maxEnd: x.t ? x.t.maxEnd : null,
                lunchAt: lunchAt_(days[i].lunchStart) };
-    if (kind === 'plan') it.manual = !!(x.t && x.t.fixEnd && x.t.end !== null);
+    if (kind === 'plan') it.manual = manualEnd_(x.t, markedState[x.date]);
     return it;
   });
 
@@ -552,7 +572,7 @@ function computeWeek(days, opts) {
   }
 
   // 3) Ausgabe
-  var cum = 0, out = [], written = {}, pauses = {};
+  var cum = 0, out = [], written = {}, pauses = {}, marked = {};
   for (var n = 0; n < items.length; n++) {
     var it = items[n], x = it.x, soll = it.soll;
     var f = { pause: x.p.pause, netto: null, woche: null, rest: null, soll: soll,
@@ -563,11 +583,11 @@ function computeWeek(days, opts) {
       var r = result[it.i];
       f.pause = r.pause; f.netto = r.netto;
       var fixStart = !!(x.t && x.t.fixStart);
-      title = renderTitle(it.start, r.end, x.t);
+      title = renderTitle(it.start, r.end, x.t, !it.manual);
       if (x.date === opts.today) { cum += f.netto; f.woche = cum; f.rest = soll - cum; }
       info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + (fixStart ? ' (fest)' : '') + ', ' : 'Plan ') +
              'Netto ' + fmtHM(f.netto) + ', Pause ' + f.pause + ' min, Ende ' + fmtClock(r.end) +
-             (it.manual ? ' (fest)' : r.bumped ? ' (' + r.bumped + ')' : '');
+             (it.manual ? (x.t.fixEnd ? ' (fest)' : ' (von Hand)') : r.bumped ? ' (' + r.bumped + ')' : '');
     } else if (it.kind === 'actual') {
       if (!x.t || x.t.end === null) {
         info = 'Titel ohne Uhrzeiten, übersprungen';
@@ -594,12 +614,13 @@ function computeWeek(days, opts) {
 
     var desc = renderDescription(f);
     written[x.date] = soll;
+    if (markedState[x.date] || /%/.test(title)) marked[x.date] = true;
     out.push({ date: x.date, title: title, desc: desc,
                changed: title !== x.title || desc !== normalizeDesc(x.desc),
                lunchTarget: lunchTarget, pause: f.pause, lunch: lunch,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
-  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses },
+  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked },
            sollChanged: res.changed };
 }
 
@@ -641,12 +662,12 @@ function planDay_(it, tagSoll) {
 }
 
 /**
- * Heutiges Ende beim Aktualisieren noch offen? Nicht bei "*"-fixiertem Ende und nicht, wenn die
+ * Heutiges Ende beim Aktualisieren noch offen? Nicht bei von Hand festgelegtem Ende (ohne "%" oder mit "*") und nicht, wenn die
  * aktuelle Uhrzeit (nowMin) das eingetragene Ende erreicht hat (dann gilt der Tag als Ist).
  */
-function openToday_(t, nowMin) {
+function openToday_(t, nowMin, marked) {
   if (nowMin === undefined || nowMin === null) return false;
-  if (t.fixEnd && t.end !== null) return false;
+  if (manualEnd_(t, marked)) return false;
   return t.end === null || nowMin < t.end;
 }
 
@@ -846,7 +867,7 @@ function loadWeek_(cal, monday) {
 
 function loadState_(monday) {
   var raw = PropertiesService.getScriptProperties().getProperty('week_' + monday);
-  return raw ? JSON.parse(raw) : { written: {}, anchors: {}, pauses: {} };
+  return raw ? JSON.parse(raw) : { written: {}, anchors: {}, pauses: {}, marked: {} };
 }
 
 function saveState_(monday, state) {

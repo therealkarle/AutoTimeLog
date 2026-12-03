@@ -4,13 +4,18 @@ Ganztägiger Termin je Arbeitstag im Primärkalender. Fehlt er an einem Arbeitst
 
 ## Titel
 ```
-Name 07:20 - 16:20
+Name 07:20 - %16:20
 ```
 - Start setzt das Skript beim ersten PC-Start des Tages, abgerundet auf die *Rundung* (Standard :00 :10 :15 :20 :30 :40 :45 :50).
-- Ende ist ein Vorschlag (Start + Tagessoll + Pause). An einem freien Tag mit Termin gilt der längste Arbeitstag als Tagessoll.
+- Ende ist ein Vorschlag (Start + Tagessoll + Pause), erkennbar am `%`. An einem freien Tag mit Termin gilt der längste Arbeitstag als Tagessoll.
 - Künftige Arbeitstage werden bei jedem Lauf mitgeplant: Jeder Tag bekommt sein Tagessoll, der **letzte Arbeitstag der Woche (meist Freitag) bekommt den Rest bis zum Wochensoll**, auch über 8 h bei Minusstunden. Reicht der Rest nicht (Freitag 0 h, Titel z. B. `07:00 - 07:00`), wird der Tag davor gekürzt, danach der davor. Fehlt der Freitagstermin (Feiertag), gleicht der Donnerstag aus. Bei geplanten Tagen steht `Netto` als Plan, `Woche`/`Rest` bleiben leer.
 - Ein berechnetes Ende liegt **nie vor dem Ende des letzten Kalendertermins** des Tages (Termine mit Uhrzeit, die spätestens um *TermineBis* enden, Standard 18:00; nicht gezählt werden Mittagspause, Abwesenheiten, Arbeitsort-Einträge, abgesagte und über Mitternacht laufende Termine). Die dadurch längere Zeit wird an den übrigen geplanten Tagen abgezogen. Abschaltbar mit *EndeNachTerminen* = nein.
-- **Enden werden bei jedem Lauf neu berechnet**, auch wenn sie von Hand geändert wurden. Ein Ende bleibt nur stehen, wenn ein `*` davor steht: `Florian 07:00 - *15:00`. Es zählt dann fest, die übrigen Tage gleichen aus. Beim Start am Morgen wird nur der Start gesetzt. Stern entfernen gibt das Ende wieder frei.
+- **Vom Skript berechnete Enden tragen ein `%`**: `Florian 07:00 - %16:00`. Nur diese Enden rechnet das Skript bei jedem Lauf neu.
+- **Ende von Hand festlegen:** Uhrzeit einfach überschreiben, das `%` fällt dabei weg: `Florian 07:00 - 15:00`. Ein Ende ohne `%` bleibt stehen und zählt fest, die übrigen Tage gleichen aus. Ein `*` ist nicht nötig.
+- **Ende wieder freigeben:** `%` davorsetzen (`%15:00`), das Ende löschen (`Florian 07:00 -`) oder `auto` schreiben. Beim nächsten Lauf rechnet das Skript neu.
+- Sobald ein Tag als Ist zählt (vergangene Tage, heute nach Erreichen des Endes), entfernt das Skript das `%`. Vergangene Tage stehen also ohne Markierung im Kalender.
+- Bei der Einführung und bei unberührten Serienterminen zählt ein Ende ohne `%` noch nicht als fest. Das gilt erst, nachdem das Skript den Tag einmal mit `%` geschrieben hat.
+- `*` funktioniert weiterhin: `Florian 07:00 - *15:00` hält das Ende fest, auch wenn es genau dem berechneten Wert entspricht. Beim Start am Morgen wird nur der Start gesetzt.
 - **Startzeit fixieren** funktioniert genauso: `Florian *07:30 - 16:00` behält den Start 07:30, auch wenn der PC später eingeschaltet wird (z. B. Arbeitsbeginn unterwegs). Das Ende wird ab 07:30 berechnet. Beides kombinierbar: `Florian *07:30 - *15:00`.
 - **Früheste und späteste Uhrzeit mit `>` und `<`** direkt vor der Uhrzeit:
 
@@ -21,7 +26,7 @@ Name 07:20 - 16:20
   | `Florian >07:00 - 16:00` | Start frühestens 07:00 (PC-Start 06:30 → Start 07:00) |
   | `Florian <08:00 - 16:00` | Start spätestens 08:00 (PC-Start 08:30 → Start 08:00) |
 
-  Greift die Grenze, steht sie mit Vorzeichen als Uhrzeit im Titel (`<12:20`). Greift sie nicht, schreibt das Skript die berechnete Uhrzeit und hängt die Grenze an: `Florian 07:00 - 11:45<12:20`. Beide Grenzen gehen auch zusammen: `16:00>15:00<17:00`. Durch eine Grenze verschobene Stunden gleichen die übrigen Tage aus. `<` geht vor dem letzten Kalendertermin und vor `>`. Grenze entfernen: Vorzeichen bzw. angehängten Teil löschen.
+  Greift die Grenze, steht sie mit Vorzeichen als Uhrzeit im Titel (`<12:20`). Greift sie nicht, schreibt das Skript die berechnete Uhrzeit mit `%` und hängt die Grenze an: `Florian 07:00 - %11:45<12:20`. Beide Grenzen gehen auch zusammen: `%16:00>15:00<17:00`. Durch eine Grenze verschobene Stunden gleichen die übrigen Tage aus. `<` geht vor dem letzten Kalendertermin und vor `>`. Grenze entfernen: Vorzeichen bzw. angehängten Teil löschen.
 - `*`, `>` und `<` bleiben beim Normalisieren des Titels erhalten. Vergangene Tage werden nicht umgerechnet, dort zählt die eingetragene Uhrzeit (bei `11:45<12:20` also 11:45).
 - Schreibweise egal (`6:30- 17:00` wird gelesen), das Skript normalisiert auf `HH:MM-HH:MM`.
 
@@ -84,7 +89,7 @@ Statt *Pause ab Tagessoll* kann die Uhrzeit der Mittagspause entscheiden (Einste
 ## Wann wird gerechnet
 - Beim ersten PC-Start des Tages (Anmeldung, Entsperren, Aufwachen): Vortage der Woche (Mo–So) werden nachgerechnet, heute wird gesetzt. Am ersten Arbeitstag der Woche wird zusätzlich die Vorwoche abgeschlossen.
 - Jederzeit manuell: `%LOCALAPPDATA%/AutoTiming/Update-AutoTiming.ps1` (aktuelle Woche) oder mit `-Week 2026-11-23`.
-- Beim Aktualisieren (manuell oder geplant) wird auch das Ende von heute neu geplant, solange die aktuelle Uhrzeit vor dem eingetragenen Ende liegt und kein `*` davor steht. Ist das Ende erreicht, zählt der Tag als Ist und bleibt stehen.
+- Beim Aktualisieren (manuell oder geplant) wird auch das Ende von heute neu geplant, solange die aktuelle Uhrzeit vor dem eingetragenen Ende liegt und das Ende vom Skript stammt (`%`). Ist das Ende erreicht, zählt der Tag als Ist und bleibt stehen.
 
 ## Beispiele
 - Zahnarzt 2 h, 30 min Pause: `Pause: 30 min`, `Abzug: 120 min`, Notiz `Zahnarzt`.
