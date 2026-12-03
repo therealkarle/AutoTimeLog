@@ -257,7 +257,7 @@ Nur nötig, wenn das Setup nicht genutzt werden kann, etwa weil clasp von der IT
 ### Release erstellen
 1. Änderungen auf `main` bringen, `node apps-script/test.js` muss ohne `FAIL` laufen.
 2. `VERSION` erhöhen (z. B. `1.0.0` → `1.1.0`), committen, pushen.
-3. Der Workflow `.github/workflows/release.yml` testet, baut `AutoTiming.zip` (ohne Tests und Entwicklungsdateien, siehe `.gitattributes`), `AutoTiming-Setup.exe` auf Windows sowie `AutoTiming-macOS.pkg` auf macOS (inkl. Testinstallation) und legt das Release `v1.1.0` an.
+3. Der Workflow `.github/workflows/release.yml` testet, baut `AutoTiming.zip` (ohne Tests und Entwicklungsdateien, siehe `.gitattributes`), `AutoTiming-Setup.exe` auf Windows sowie `AutoTiming-macOS.pkg` auf macOS (inkl. Testinstallation) und legt das Release `v1.1.0` an. Den Text über den automatisch erzeugten Änderungen (Link zur Installation, welche Datei für welches System) liefert `.github/release-notes.md`.
 
 Nur testen ohne Release: Actions → Release → „Run workflow“ mit „nur_bauen“, die Dateien liegen dann als Artefakte am Lauf.
 

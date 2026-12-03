@@ -105,6 +105,10 @@ jobs:
     if: inputs.nur_bauen != true
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -116,4 +120,4 @@ jobs:
           TAG: ${{ needs.vorbereiten.outputs.tag }}
         run: |
           gh release create "$TAG" dist/AutoTiming-Setup.exe dist/AutoTiming-macOS.pkg dist/AutoTiming.zip \
-            --repo "$GITHUB_REPOSITORY" --title "AutoTiming $TAG" --generate-notes --target "$GITHUB_SHA"
+            --repo "$GITHUB_REPOSITORY" --title "AutoTiming $TAG" --notes-file .github/release-notes.md --generate-notes --target "$GITHUB_SHA"
