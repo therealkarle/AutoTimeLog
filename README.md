@@ -65,3 +65,9 @@ Der Assistent prüft alles gegen die Web-App, zeigt Konto und erkannte Einstellu
 - Trockenlauf ohne Änderung: im Apps-Script-Editor Funktion `testRun`.
 - Startzeit am selben Tag erneut setzen: Skripteigenschaft `lastStartDate` löschen und Test ausführen.
 - Aufgabe entfernen: `Install-AutoTiming.ps1 -Uninstall`.
+
+## Entwicklung mit clasp
+Wer den Apps-Script-Code per [clasp](https://github.com/google/clasp) hochladen will: `.clasp.example.json` nach `.clasp.json` kopieren und die eigene Script-ID eintragen (Apps-Script-Editor → Projekteinstellungen). `.clasp.json` bleibt lokal und wird nicht eingecheckt.
+
+## Lizenz
+MIT, siehe [LICENSE](LICENSE).
