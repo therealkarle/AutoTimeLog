@@ -105,7 +105,7 @@ foreach ($d in $days) { $s.Arbeitstage[$d] = [string](Get-AtDefault "Einstellung
 if (-not $Unattended) {
     Write-Host ''
     Write-Host 'AutoTiming einrichten' -ForegroundColor Cyan
-    Write-Host 'Enter übernimmt den Wert in eckigen Klammern.'
+    Write-Host 'Hinweis: Der Wert in eckigen Klammern [ ] ist der Standardwert. Enter ohne Eingabe übernimmt ihn.' -ForegroundColor Yellow
     Write-Host ''
     Write-Host '1) Verbindung zur eigenen Web-App (aus dem Apps-Script-Projekt, siehe README)' -ForegroundColor Cyan
     if ($presetConnection) {
@@ -160,7 +160,10 @@ if (-not $Unattended) {
     $s.Mittagspausentermin = Read-AtValue 'Titel des Mittagspausentermins im Kalender ("-" = nicht verwenden)' $s.Mittagspausentermin
     if ($s.Mittagspausentermin -eq '-') { $s.Mittagspausentermin = '' }
     else { $s.MittagspauseImTitel = Read-AtValue 'Mittagspausentermin erkennen: irgendwo im Titel oder nur am Titelanfang? (irgendwo/anfang)' $s.MittagspauseImTitel '^(irgendwo|anfang)$' 'irgendwo oder anfang' }
-    $s.Rundung = Read-AtValue 'Startzeit abrunden auf Minuten (Liste oder Schritt, z. B. 15)' $s.Rundung '^\d{1,2}([,; ]+\d{1,2})*$' 'Beispiel: 0,15,30,45 oder 15'
+    Write-Host 'Startzeit runden: Der Arbeitsbeginn wird auf die nächstfrühere erlaubte Minute abgerundet.'
+    Write-Host '  Liste = erlaubte Minuten je Stunde, z. B. 0,15,30,45: Start 8:07 wird 8:00, Start 8:22 wird 8:15'
+    Write-Host '  eine Zahl = Abstand in Minuten, z. B. 15 (gleich wie 0,15,30,45), 1 = nicht runden'
+    $s.Rundung = Read-AtValue 'Erlaubte Startminuten' $s.Rundung '^\d{1,2}([,; ]+\d{1,2})*$' 'Beispiele: 0,15,30,45 oder 15 oder 1'
     $ja = Read-AtValue 'Tagestermin an Arbeitstagen automatisch anlegen? (j/n)' $(if ($s.TermineAnlegen) { 'j' } else { 'n' }) '^[jJnN]'
     $s.TermineAnlegen = $ja -match '^[jJ]'
     $ja = Read-AtValue 'Ende nie vor dem Ende des letzten Kalendertermins des Tages? (j/n)' $(if ($s.EndeNachTerminen) { 'j' } else { 'n' }) '^[jJnN]'

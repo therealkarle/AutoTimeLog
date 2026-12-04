@@ -29,6 +29,7 @@ function Save-AtPartial($cfg) { New-Item -ItemType Directory -Force -Path $AtDat
 $version = Get-AtVersion $PSScriptRoot
 Write-Host "AutoTiming Setup (Version $version)" -ForegroundColor Cyan
 Write-Host 'Dauer ca. 5 Minuten. Es öffnen sich zwei Browserfenster (Google-Anmeldung und Apps-Script-Editor).'
+Write-Host 'Hinweis: Bei allen Fragen ist der Wert in eckigen Klammern [ ] der Standardwert. Enter ohne Eingabe übernimmt ihn.' -ForegroundColor Yellow
 
 $config = Read-AtConfig $AtDataDir
 if (-not $config) { $config = [pscustomobject]@{} }
