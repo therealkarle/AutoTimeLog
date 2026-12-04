@@ -58,7 +58,7 @@ Das Setup führt durch alle Schritte. Erneut starten ist gefahrlos, fertige Schr
 1. **Werkzeuge:** Node.js (portabel) und clasp werden ohne Administratorrechte installiert. Ein vorhandenes Node.js ab Version 20 wird mitbenutzt.
 2. **Apps Script API einschalten:** Das Setup öffnet [script.google.com/home/usersettings](https://script.google.com/home/usersettings). Dort den Schalter „Google Apps Script API“ einmalig auf **An** stellen.
 3. **Google-Anmeldung:** Im Browser anmelden. Das Setup legt im eigenen Konto das Projekt `AutoTimeLog` an, lädt den Code hoch und stellt die Web-App bereit.
-4. **Kalenderzugriff erlauben:** Im geöffneten Apps-Script-Editor die Funktion `einrichten` wählen → **Ausführen** → Zugriff erlauben. Diesen einen Klick lässt Google nicht automatisieren.
+4. **Kalenderzugriff erlauben:** Im geöffneten Apps-Script-Editor prüfen, dass oben in der Funktionsauswahl `einrichten` steht (ist vorausgewählt) → **Ausführen** → Zugriff erlauben. Der Button **Zulassen** steht unten rechts und ist sehr klein. Das Ausführungsprotokoll zeigt danach Konto, Kalender und Token; stehen dort nur „Ausführung begonnen/abgeschlossen“, war eine andere Funktion gewählt. Diesen einen Schritt lässt Google nicht automatisieren.
 5. **Arbeitszeitmodell:** Der Assistent fragt Name, Stunden je Wochentag, Pause und Rundung ab (siehe [Einstellungen](#einstellungen)). Die Verbindung ist bereits vorbelegt.
 6. **Tagestermine planen:** Üblicher Arbeitsbeginn und Zahl der Wochen eingeben. Nach einer Vorschau wird erst mit `j` geschrieben.
 7. **Tägliche Neuberechnung (optional):** Uhrzeiten wie `09:00,13:00,17:00` angeben, zu denen die Woche neu berechnet wird.
@@ -227,7 +227,7 @@ Nur nötig, wenn das Setup nicht genutzt werden kann, etwa weil clasp von der IT
 1. [script.google.com](https://script.google.com) → **Neues Projekt**, Name `AutoTimeLog`.
 2. Inhalt von `apps-script/Code.gs` in `Code.gs` einfügen.
 3. Projekteinstellungen → „Manifestdatei appsscript.json im Editor anzeigen“ aktivieren, Inhalt von `apps-script/appsscript.json` einfügen.
-4. Funktion `einrichten` auswählen → **Ausführen** → Kalenderzugriff erlauben. Das Protokoll zeigt Konto, Kalender und **Token**.
+4. Funktion `einrichten` auswählen → **Ausführen** → Kalenderzugriff erlauben (**Zulassen** unten rechts, sehr klein). Das Protokoll zeigt Konto, Kalender und **Token**.
 5. **Bereitstellen → Neue Bereitstellung → Web-App**, „Ausführen als: Ich“, „Zugriff: Jeder“. **Web-App-URL** kopieren.
 6. `Install-AutoTiming.cmd` doppelklicken und Web-App-URL und Token eingeben. Der Assistent richtet die geplante Aufgabe ein (Anmeldung, Entsperren, Aufwachen).
 

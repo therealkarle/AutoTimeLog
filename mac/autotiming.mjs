@@ -771,9 +771,13 @@ async function cmdSetup(o) {
 
     step('4) Kalenderzugriff erlauben (einziger Schritt im Browser)');
     say('Im Apps-Script-Editor, der sich gleich öffnet:');
-    say('  1. Oben in der Funktionsauswahl "einrichten" wählen');
+    say('  1. Oben in der Funktionsauswahl (rechts neben "Debuggen") muss "einrichten" stehen.');
+    say('     Ist sie vorausgewählt, nichts ändern. Steht dort etwas anderes, "einrichten" auswählen.');
     say('  2. "Ausführen" klicken → "Berechtigungen prüfen" → eigenes Konto wählen');
     say('  3. Bei "Google hat diese App nicht überprüft": "Erweitert" → "Zu AutoTimeLog wechseln" → "Zulassen"');
+    say('     Achtung: "Zulassen" steht unten rechts und ist sehr klein, ggf. nach unten scrollen.', 'yellow');
+    say('  4. Im Ausführungsprotokoll müssen Konto, Kalender und TOKEN stehen.');
+    say('     Stehen dort nur "Ausführung begonnen/abgeschlossen", war nicht "einrichten" ausgewählt.');
     say('  (Das ist das eigene Skript im eigenen Konto, kein fremder Zugriff.)');
     openUrl(`https://script.google.com/d/${sid}/edit`);
     for (;;) {
@@ -788,7 +792,7 @@ async function cmdSetup(o) {
         if (t) { cfg.Token = t; savePartial(cfg); break; }
         continue;
       }
-      say('  Noch keine Berechtigung erkannt. "einrichten" ausführen und Zugriff erlauben, dann erneut Enter.', 'yellow');
+      say('  Noch keine Berechtigung erkannt. In der Funktionsauswahl "einrichten" wählen, ausführen und Zugriff erlauben ("Zulassen" unten rechts), dann erneut Enter.', 'yellow');
     }
   }
 

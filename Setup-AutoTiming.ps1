@@ -128,9 +128,13 @@ elseif (-not $hasConnection) {
 
     Write-AtStep '4) Kalenderzugriff erlauben (einziger Schritt im Browser)'
     Write-Host 'Im Apps-Script-Editor, der sich gleich öffnet:'
-    Write-Host '  1. Oben in der Funktionsauswahl "einrichten" wählen'
+    Write-Host '  1. Oben in der Funktionsauswahl (rechts neben "Debuggen") muss "einrichten" stehen.'
+    Write-Host '     Ist sie vorausgewählt, nichts ändern. Steht dort etwas anderes, "einrichten" auswählen.'
     Write-Host '  2. "Ausführen" klicken → "Berechtigungen prüfen" → eigenes Konto wählen'
     Write-Host '  3. Bei "Google hat diese App nicht überprüft": "Erweitert" → "Zu AutoTimeLog wechseln" → "Zulassen"'
+    Write-Host '     Achtung: "Zulassen" steht unten rechts und ist sehr klein, ggf. nach unten scrollen.' -ForegroundColor Yellow
+    Write-Host '  4. Im Ausführungsprotokoll müssen Konto, Kalender und TOKEN stehen.'
+    Write-Host '     Stehen dort nur "Ausführung begonnen/abgeschlossen", war nicht "einrichten" ausgewählt.'
     Write-Host '  (Das ist das eigene Skript im eigenen Konto, kein fremder Zugriff.)'
     Start-Process "https://script.google.com/d/$sid/edit"
     while ($true) {
@@ -151,7 +155,7 @@ elseif (-not $hasConnection) {
             if ($t) { Set-AtCfg 'Token' $t; Save-AtPartial $config; break }
             continue
         }
-        Write-Host '  Noch keine Berechtigung erkannt. "einrichten" ausführen und Zugriff erlauben, dann erneut Enter.' -ForegroundColor Yellow
+        Write-Host '  Noch keine Berechtigung erkannt. In der Funktionsauswahl "einrichten" wählen, ausführen und Zugriff erlauben ("Zulassen" unten rechts), dann erneut Enter.' -ForegroundColor Yellow
     }
 }
 

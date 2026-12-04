@@ -49,6 +49,25 @@
  */
 
 /**
+ * Steht bewusst als erste Funktion in der Datei: Der Apps-Script-Editor wählt sie dadurch vor.
+ * Einmalig nach dem Kopieren ausführen: Kalenderzugriff erlauben, Token erzeugen.
+ * Ein vorhandener Token bleibt erhalten (sonst müssten alle PCs neu eingerichtet werden).
+ */
+function einrichten() {
+  var props = PropertiesService.getScriptProperties();
+  var t = props.getProperty('TOKEN');
+  if (!t) {
+    t = Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('TOKEN', t);
+    props.setProperty('TOKEN_UNCLAIMED', String(Date.now()));   // Setup-AutoTiming darf ihn einmal abholen
+  }
+  Logger.log('Konto:    ' + CalendarApp.getDefaultCalendar().getId());
+  Logger.log('Kalender: ' + CalendarApp.getDefaultCalendar().getName());
+  Logger.log('TOKEN:    ' + t);
+  Logger.log('Weiter: Bereitstellen → Neue Bereitstellung → Web-App, dann Install-AutoTiming.ps1 auf dem PC.');
+}
+
+/**
  * Standardwerte. Pro Person werden sie durch die "Einstellungen" aus der config.json auf dem PC
  * überschrieben (siehe normalizeSettings). Der PC schickt die Einstellungen bei jedem Aufruf mit,
  * der Server speichert den letzten gültigen Stand in den Skripteigenschaften (SETTINGS).
@@ -1201,24 +1220,6 @@ function manualRecalc() { loadSettings_(null); Logger.log(JSON.stringify(recalc_
 
 /** Vorwoche neu berechnen. */
 function manualRecalcLastWeek() { loadSettings_(null); Logger.log(JSON.stringify(recalc_(addDays(today_(), -7)), null, 2)); }
-
-/**
- * Einmalig nach dem Kopieren ausführen: Kalenderzugriff erlauben, Token erzeugen.
- * Ein vorhandener Token bleibt erhalten (sonst müssten alle PCs neu eingerichtet werden).
- */
-function einrichten() {
-  var props = PropertiesService.getScriptProperties();
-  var t = props.getProperty('TOKEN');
-  if (!t) {
-    t = Utilities.getUuid().replace(/-/g, '');
-    props.setProperty('TOKEN', t);
-    props.setProperty('TOKEN_UNCLAIMED', String(Date.now()));   // Setup-AutoTiming darf ihn einmal abholen
-  }
-  Logger.log('Konto:    ' + CalendarApp.getDefaultCalendar().getId());
-  Logger.log('Kalender: ' + CalendarApp.getDefaultCalendar().getName());
-  Logger.log('TOKEN:    ' + t);
-  Logger.log('Weiter: Bereitstellen → Neue Bereitstellung → Web-App, dann Install-AutoTiming.ps1 auf dem PC.');
-}
 
 /** Neuen Token erzeugen (z. B. wenn er weitergegeben wurde). Danach Install-AutoTiming.ps1 erneut ausführen. */
 function setupToken() {
