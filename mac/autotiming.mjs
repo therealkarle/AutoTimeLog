@@ -74,6 +74,23 @@ function readConfig(dir = DATA_DIR) {
 }
 function saveConfig(cfg, dir = DATA_DIR) { writeText(path.join(dir, 'config.json'), JSON.stringify(cfg, null, 2)); }
 
+// Schreibtisch-Verknüpfung (Symlink) auf Kalender-Aktualisieren.command anlegen oder entfernen
+function setDesktopLink(on, verbose) {
+  const link = path.join(os.homedir(), 'Desktop', 'AutoTiming - Kalender aktualisieren.command');
+  try {
+    let exists = false;
+    try { fs.lstatSync(link); exists = true; } catch { /* fehlt */ }
+    if (on) {
+      if (exists) fs.unlinkSync(link);
+      fs.symlinkSync(path.join(DATA_DIR, 'Kalender-Aktualisieren.command'), link);
+      if (verbose) say(`Schreibtisch-Verknüpfung angelegt: ${link}`, 'green');
+    } else if (exists) {
+      fs.unlinkSync(link);
+      say('Schreibtisch-Verknüpfung entfernt.');
+    }
+  } catch (e) { say(`Schreibtisch-Verknüpfung nicht möglich: ${e.message}`, 'yellow'); }
+}
+
 function pad(n) { return String(n).padStart(2, '0'); }
 function stamp(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -380,6 +397,8 @@ async function cmdInstall(o) {
   if (typeof o.webapp === 'string') url = o.webapp;
   if (typeof o.token === 'string') token = o.token;
   let autoUpdate = Boolean(def('AutoUpdate', true));
+  // Ohne gespeicherte Wahl (Altinstallation) fragt erst der nächste interaktive Lauf; unbeaufsichtigt bleibt der Schreibtisch unberührt.
+  let desktopLink = existing && 'Desktopverknuepfung' in existing ? Boolean(existing.Desktopverknuepfung) : null;
 
   const s = {
     Name: def('Einstellungen.Name', ''),
@@ -453,15 +472,19 @@ async function cmdInstall(o) {
     say();
     say('3) Updates', 'cyan');
     autoUpdate = /^[jJ]/.test(await readValue('Neue Versionen automatisch installieren (einmal täglich beim ersten Rechnerstart)? (j/n)', autoUpdate ? 'j' : 'n', /^[jJnN]/));
+    say();
+    say('4) Desktopverknüpfung', 'cyan');
+    desktopLink = /^[jJ]/.test(await readValue('Verknüpfung "Kalender aktualisieren" auf dem Schreibtisch anlegen (Woche per Doppelklick neu rechnen)? (j/n)', desktopLink !== false ? 'j' : 'n', /^[jJnN]/));
   }
   if (!s.Wochensoll) delete s.Wochensoll;
 
   // Übrige Schlüssel bleiben erhalten, neue aus der Vorlage kommen mit Standardwert dazu
   const c = { WebAppUrl: url, Token: token, AutoUpdate: autoUpdate };
+  if (desktopLink !== null) c.Desktopverknuepfung = desktopLink;
   for (const src of [existing, template]) {
     if (!src) continue;
     for (const [k, v] of Object.entries(src)) {
-      if (['WebAppUrl', 'Token', 'AutoUpdate', 'Einstellungen'].includes(k) || k in c) continue;
+      if (['WebAppUrl', 'Token', 'AutoUpdate', 'Desktopverknuepfung', 'Einstellungen'].includes(k) || k in c) continue;
       c[k] = v;
     }
   }
@@ -485,6 +508,7 @@ async function cmdInstall(o) {
   mkdirp(DATA_DIR);
   if (path.resolve(SCRIPT_DIR) !== path.resolve(DATA_DIR)) copyFiles(root, SCRIPT_DIR);
   saveConfig(c);
+  if (desktopLink !== null) setDesktopLink(desktopLink, !o.unattended);
   if (o['ohne-aufgabe']) { say(`Installiert in ${DATA_DIR} (ohne Start-Aufgabe).`); return 0; }
 
   installStartAgent();

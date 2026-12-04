@@ -83,6 +83,9 @@ $presetConnection = [bool]($WebAppUrl -and $Token)
 if ($WebAppUrl) { $url = $WebAppUrl }
 if ($Token) { $token = $Token }
 $autoUpdate = [bool](Get-AtDefault 'AutoUpdate' $true)
+# Ohne gespeicherte Wahl (Altinstallation) fragt erst der nächste interaktive Lauf; unbeaufsichtigt bleibt der Desktop unberührt.
+$desktopLink = Get-AtProp $existing 'Desktopverknuepfung'
+if ($null -ne $desktopLink) { $desktopLink = [bool]$desktopLink }
 
 $s = [ordered]@{
     Name                = Get-AtDefault 'Einstellungen.Name' ''
@@ -176,16 +179,22 @@ if (-not $Unattended) {
     Write-Host '3) Updates' -ForegroundColor Cyan
     $ja = Read-AtValue 'Neue Versionen automatisch installieren (einmal täglich beim ersten PC-Start)? (j/n)' $(if ($autoUpdate) { 'j' } else { 'n' }) '^[jJnN]'
     $autoUpdate = $ja -match '^[jJ]'
+
+    Write-Host ''
+    Write-Host '4) Desktopverknüpfung' -ForegroundColor Cyan
+    $ja = Read-AtValue 'Verknüpfung "Kalender aktualisieren" auf dem Desktop anlegen (Woche per Doppelklick neu rechnen)? (j/n)' $(if ($desktopLink -ne $false) { 'j' } else { 'n' }) '^[jJnN]'
+    $desktopLink = $ja -match '^[jJ]'
 }
 if (-not $s.Wochensoll) { $s.Remove('Wochensoll') }
 
 # Übrige Schlüssel (AutoUpdate, UpdateRepo, GitHubToken, ScriptId, DeploymentId …) bleiben erhalten,
 # neue Schlüssel aus der Vorlage kommen mit ihrem Standardwert dazu.
 $c = [ordered]@{ WebAppUrl = $url; Token = $token; AutoUpdate = $autoUpdate }
+if ($null -ne $desktopLink) { $c.Desktopverknuepfung = $desktopLink }
 foreach ($src in $existing, $template) {
     if (-not $src) { continue }
     foreach ($p in $src.PSObject.Properties) {
-        if ($p.Name -in 'WebAppUrl', 'Token', 'AutoUpdate', 'Einstellungen' -or $c.Contains($p.Name)) { continue }
+        if ($p.Name -in 'WebAppUrl', 'Token', 'AutoUpdate', 'Desktopverknuepfung', 'Einstellungen' -or $c.Contains($p.Name)) { continue }
         $c[$p.Name] = $p.Value
     }
 }
@@ -213,6 +222,26 @@ if ((Resolve-Path $PSScriptRoot).Path -ne (Resolve-Path $installDir).Path) {
     Copy-AtFiles $PSScriptRoot $installDir
 }
 Save-AtConfig $config $installDir
+
+# ---------- Desktopverknüpfung „Kalender aktualisieren“ ----------
+$lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AutoTiming - Kalender aktualisieren.lnk'
+try {
+    if ($null -eq $desktopLink) { }
+    elseif ($desktopLink) {
+        $wsh = New-Object -ComObject WScript.Shell
+        $lnk = $wsh.CreateShortcut($lnkPath)
+        $lnk.TargetPath = Join-Path $installDir 'Kalender-Aktualisieren.bat'
+        $lnk.WorkingDirectory = $installDir
+        $lnk.Description = 'AutoTiming: Kalender der laufenden Woche neu berechnen (Netto, Woche, Rest)'
+        $lnk.Save()
+        if (-not $Unattended) { Write-Host "Desktopverknüpfung angelegt: $lnkPath" -ForegroundColor Green }
+    }
+    elseif (Test-Path $lnkPath) {
+        Remove-Item $lnkPath -Force
+        Write-Host 'Desktopverknüpfung entfernt.'
+    }
+}
+catch { Write-Host "Desktopverknüpfung nicht möglich: $($_.Exception.Message)" -ForegroundColor Yellow }
 if ($OhneAufgabe) { "Installiert in $installDir (ohne geplante Aufgabe)."; return }
 
 # ---------- Geplante Aufgabe ----------
