@@ -56,7 +56,7 @@ function Read-AtValue([string]$prompt, $default, [string]$pattern = '', [string]
         $shown = if ($null -ne $default -and "$default" -ne '') { " [$default]" } else { '' }
         $v = (Read-Host "$prompt$shown").Trim()
         if ($v -eq '') { $v = "$default" }
-        if ($v -eq '' -and $pattern) { Write-Host '  Bitte einen Wert eingeben.' -ForegroundColor Yellow; continue }
+        if ($v -eq '' -and $pattern -and '' -notmatch $pattern) { Write-Host '  Bitte einen Wert eingeben.' -ForegroundColor Yellow; continue }
         if ($pattern -and $v -notmatch $pattern) { Write-Host "  Ungültig. $hint" -ForegroundColor Yellow; continue }
         return $v
     }
@@ -124,17 +124,31 @@ if (-not $Unattended) {
     $s.Name = Read-AtValue 'Name im Termintitel (z. B. Vorname)' $s.Name '^[^\d:]+$' 'Ohne Ziffern und Doppelpunkt.'
     Write-Host 'Sollstunden je Wochentag: 8:00 = ganzer Tag, 4:00 = halber Tag, 0 = frei'
     $hourPattern = '^(0|\d{1,2}([:.,]\d{1,2})?)$'
-    foreach ($d in $days) {
-        $s.Arbeitstage[$d] = Read-AtValue "  $d" $s.Arbeitstage[$d] $hourPattern 'Beispiele: 8:00, 7,5, 4, 0'
+    function ConvertTo-AtMinutes([string]$h) {
+        $v = $h -replace ',', '.'
+        if ($v -match '^(\d+):(\d+)$') { return [int]$Matches[1] * 60 + [int]$Matches[2] }
+        return [int][math]::Round([double]$v * 60)
+    }
+    $wd = 'Mo', 'Di', 'Mi', 'Do', 'Fr'
+    $wdMin = @($wd | ForEach-Object { ConvertTo-AtMinutes $s.Arbeitstage[$_] } | Select-Object -Unique)
+    $simple = $wdMin.Count -eq 1 -and (ConvertTo-AtMinutes $s.Arbeitstage.Sa) -eq 0 -and (ConvertTo-AtMinutes $s.Arbeitstage.So) -eq 0
+    $ja = Read-AtValue 'Mo–Fr gleiche Stunden, Sa und So frei? (j/n)' $(if ($simple) { 'j' } else { 'n' }) '^[jJnN]'
+    if ($ja -match '^[jJ]') {
+        $h = Read-AtValue '  Mo–Fr je' $s.Arbeitstage.Mo $hourPattern 'Beispiele: 8:00, 7,5, 4'
+        foreach ($d in $wd) { $s.Arbeitstage[$d] = $h }
+        $s.Arbeitstage.Sa = '0'; $s.Arbeitstage.So = '0'
+    }
+    else {
+        foreach ($d in $days) {
+            $s.Arbeitstage[$d] = Read-AtValue "  $d" $s.Arbeitstage[$d] $hourPattern 'Beispiele: 8:00, 7,5, 4, 0'
+        }
     }
     $sum = 0
-    foreach ($d in $days) {
-        $v = $s.Arbeitstage[$d] -replace ',', '.'
-        if ($v -match '^(\d+):(\d+)$') { $sum += [int]$Matches[1] * 60 + [int]$Matches[2] } else { $sum += [math]::Round([double]$v * 60) }
-    }
+    foreach ($d in $days) { $sum += ConvertTo-AtMinutes $s.Arbeitstage[$d] }
     $sumText = '{0}:{1:00}' -f [math]::Floor($sum / 60), ($sum % 60)
     Write-Host "  Summe: $sumText h"
-    $s.Wochensoll = Read-AtValue "Wochensoll, falls abweichend von $sumText (leer = Summe)" $s.Wochensoll '^$|^\d{1,2}([:.,]\d{1,2})?$' 'Beispiel: 38,5 oder 38:30'
+    $ws = Read-AtValue 'Wochensoll (Enter = Summe)' $(if ($s.Wochensoll) { $s.Wochensoll } else { $sumText }) '^\d{1,2}([:.,]\d{1,2})?$' 'Beispiel: 38,5 oder 38:30'
+    $s.Wochensoll = if ((ConvertTo-AtMinutes $ws) -eq $sum) { '' } else { $ws }
     $s.Pause = [int](Read-AtValue 'Standardpause in Minuten (ohne Mittagspausentermin)' $s.Pause '^\d{1,3}$' 'Minuten als Zahl.')
     Write-Host 'Pause nach Uhrzeit: Wer vor der Mittagspause fertig ist, hat keine Pause.'
     Write-Host '  hh:mm = feste Uhrzeit, termin = Beginn des Mittagspausentermins, termin 12:00 = Termin, sonst 12:00, - = nach Tagessoll'

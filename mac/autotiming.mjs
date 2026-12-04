@@ -353,7 +353,7 @@ async function readValue(prompt, def, pattern, hint = '') {
     const shown = def !== undefined && def !== null && String(def) !== '' ? ` [${def}]` : '';
     let v = await ask(prompt + shown);
     if (v === '') v = def === undefined || def === null ? '' : String(def);
-    if (v === '' && pattern) { say('  Bitte einen Wert eingeben.', 'yellow'); continue; }
+    if (v === '' && pattern && !pattern.test('')) { say('  Bitte einen Wert eingeben.', 'yellow'); continue; }
     if (pattern && !pattern.test(v)) { say(`  Ungültig. ${hint}`, 'yellow'); continue; }
     return v;
   }
@@ -416,16 +416,27 @@ async function cmdInstall(o) {
     s.Name = await readValue('Name im Termintitel (z. B. Vorname)', s.Name, /^[^\d:]+$/, 'Ohne Ziffern und Doppelpunkt.');
     say('Sollstunden je Wochentag: 8:00 = ganzer Tag, 4:00 = halber Tag, 0 = frei');
     const hour = /^(0|\d{1,2}([:.,]\d{1,2})?)$/;
-    for (const d of DAYS) s.Arbeitstage[d] = await readValue(`  ${d}`, s.Arbeitstage[d], hour, 'Beispiele: 8:00, 7,5, 4, 0');
-    let sum = 0;
-    for (const d of DAYS) {
-      const v = s.Arbeitstage[d].replace(',', '.');
+    const toMin = (h) => {
+      const v = String(h).replace(',', '.');
       const m = v.match(/^(\d+):(\d+)$/);
-      sum += m ? Number(m[1]) * 60 + Number(m[2]) : Math.round(Number(v) * 60);
+      return m ? Number(m[1]) * 60 + Number(m[2]) : Math.round(Number(v) * 60);
+    };
+    const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr'];
+    const simple = new Set(WD.map((d) => toMin(s.Arbeitstage[d]))).size === 1 && toMin(s.Arbeitstage.Sa) === 0 && toMin(s.Arbeitstage.So) === 0;
+    if (/^[jJ]/.test(await readValue('Mo–Fr gleiche Stunden, Sa und So frei? (j/n)', simple ? 'j' : 'n', /^[jJnN]/))) {
+      const h = await readValue('  Mo–Fr je', s.Arbeitstage.Mo, hour, 'Beispiele: 8:00, 7,5, 4');
+      for (const d of WD) s.Arbeitstage[d] = h;
+      s.Arbeitstage.Sa = '0';
+      s.Arbeitstage.So = '0';
+    } else {
+      for (const d of DAYS) s.Arbeitstage[d] = await readValue(`  ${d}`, s.Arbeitstage[d], hour, 'Beispiele: 8:00, 7,5, 4, 0');
     }
+    let sum = 0;
+    for (const d of DAYS) sum += toMin(s.Arbeitstage[d]);
     const sumText = `${Math.floor(sum / 60)}:${pad(sum % 60)}`;
     say(`  Summe: ${sumText} h`);
-    s.Wochensoll = await readValue(`Wochensoll, falls abweichend von ${sumText} (leer = Summe)`, s.Wochensoll, /^$|^\d{1,2}([:.,]\d{1,2})?$/, 'Beispiel: 38,5 oder 38:30');
+    const ws = await readValue('Wochensoll (Enter = Summe)', s.Wochensoll || sumText, /^\d{1,2}([:.,]\d{1,2})?$/, 'Beispiel: 38,5 oder 38:30');
+    s.Wochensoll = toMin(ws) === sum ? '' : ws;
     s.Pause = Number(await readValue('Standardpause in Minuten (ohne Mittagspausentermin)', s.Pause, /^\d{1,3}$/, 'Minuten als Zahl.'));
     say('Pause nach Uhrzeit: Wer vor der Mittagspause fertig ist, hat keine Pause.');
     say('  hh:mm = feste Uhrzeit, termin = Beginn des Mittagspausentermins, termin 12:00 = Termin, sonst 12:00, - = nach Tagessoll');
