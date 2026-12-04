@@ -67,7 +67,7 @@ Ab dem nächsten Rechnerstart läuft alles automatisch.
 
 ## Im Alltag
 - **Nichts tun:** Rechner einschalten, Startzeit und Feierabend stehen im Kalender.
-- **Sofort neu berechnen:** `Kalender-Aktualisieren.bat` bzw. `Kalender-Aktualisieren.command` doppelklicken.
+- **Sofort neu berechnen:** `Kalender-Aktualisieren.bat` bzw. `Kalender-Aktualisieren.command` doppelklicken. Der Assistent fragt unter „4) Desktopverknüpfung“, ob dafür eine Verknüpfung „AutoTiming - Kalender aktualisieren“ auf dem Desktop angelegt werden soll (Standard `j`, `n` entfernt sie wieder; `config.json`: `"Desktopverknuepfung"`).
 
 ### Syntax im Kalendertitel: Zeichen steuern Start und Ende
 Die Zeichen stehen direkt vor der Uhrzeit, ohne Leerzeichen. `%` betrifft nur das Ende, `*`, `<` und `>` wirken an Start und Ende und lassen sich kombinieren, z. B. `Anna *07:30 - *15:00`.
@@ -180,6 +180,7 @@ Alle Werkzeuge liegen im Installationsordner, auf dem Mac als `.command` mit gle
 | `Einrichten-Aktualisierung.bat` | Tägliche Neuberechnung zu festen Uhrzeiten einrichten, ändern oder mit `-` entfernen |
 | `Abgleich-Mittagspause.bat` | Pause künftiger Tage zwischen Tagestermin und Mittagspausentermin abgleichen |
 | `Upgrade-AutoTiming.bat` | Neueste Version sofort installieren, `-Force` installiert erneut (Reparatur) |
+| `Deinstallieren.bat` | AutoTiming vollständig vom Rechner entfernen, siehe [Deinstallation](#deinstallation) |
 
 **Tagestermine planen:** Gibt es noch keine Serie, legt `Termine-Planen` ab morgen eine ganztägige Serie `Name 08:00 - auto` an allen Arbeitstagen an, ohne Enddatum. Tage mit vorhandenem Tagestermin bleiben ausgenommen. Danach werden die gewählten Wochen durchgerechnet; die Vorschau zeigt jeden Tag mit „neu (Serie)“ oder „wird angepasst“. Ändert sich später das Arbeitszeitmodell (z. B. Freitag frei), die Serie im Kalender kürzen und `Termine-Planen` erneut ausführen.
 
@@ -202,6 +203,24 @@ Auf dem Mac dieselben Parameter in Kleinschreibung mit `--`, z. B. `run.sh plan 
 - **Neue Google-Berechtigungen:** Meldet das Update „Web-App antwortet nicht mit JSON“, im Apps-Script-Editor einmal `einrichten` ausführen und `Upgrade-AutoTiming.bat -Force` starten.
 - **Fork oder privates Repo:** In `config.json` `"UpdateRepo": "owner/name"` setzen, bei privatem Repo zusätzlich `"GitHubToken"` (fein granularer Token, nur Leserecht „Contents“).
 
+## Deinstallation
+**Doppelklick genügt:** `Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner starten und mit `j` bestätigen. Installationsordner: Windows `%LOCALAPPDATA%\AutoTiming` (im Explorer in die Adresszeile eingeben), macOS `~/Applications/AutoTiming` oder `~/Library/Application Support/AutoTiming` (Finder → Gehe zu → Gehe zum Ordner). Administratorrechte sind nicht nötig.
+
+Das Skript entfernt:
+- die automatischen Aufgaben (Windows: geplante Aufgaben `AutoTiming*`, macOS: launchd-Agenten `io.github.therealkarle.autotiming.*`),
+- die Desktopverknüpfung „AutoTiming - Kalender aktualisieren“,
+- die Installationsordner mit Einstellungen, Token, Log, portablem Node.js und clasp,
+- auf Nachfrage die clasp-Anmeldung `.clasprc.json` (nur „n“ wählen, wenn clasp auch für andere Projekte genutzt wird).
+
+Danach zeigt es, was im Google-Konto noch übrig ist, und öffnet auf Wunsch die passenden Seiten:
+- **Apps-Script-Projekt `AutoTimeLog`:** unter **Bereitstellen → Bereitstellungen verwalten** die Web-App archivieren, dann das Projekt in den Papierkorb verschieben. Damit ist die Web-App-URL nicht mehr erreichbar.
+- **Kalenderzugriff widerrufen:** [myaccount.google.com/connections](https://myaccount.google.com/connections), Zugriff für `AutoTimeLog` und gegebenenfalls clasp entfernen.
+- **Tagestermine:** bleiben als Nachweis der erfassten Arbeitszeit im Kalender. Wer sie nicht mehr braucht, löscht die Serie `Name 08:00 - auto` ab einem gewünschten Tag mit „Dieser und alle folgenden Termine“.
+
+**Nur pausieren statt deinstallieren:** `Install-AutoTiming.ps1 -Uninstall` (macOS: `run.sh install --uninstall`) entfernt nur die Startaufgabe; Einstellungen und Token bleiben, ein erneuter Lauf des Assistenten richtet sie wieder ein.
+
+**Ohne Rückfrage (Skripting, Softwareverteilung):** `Deinstallieren.ps1 -Ja` bzw. `Deinstallieren.command --ja`; mit `-ClaspBehalten` bzw. `--clasp-behalten` bleibt die clasp-Anmeldung erhalten.
+
 ## Voraussetzungen und Grenzen
 - **Google Workspace:** Die Verwaltung muss Web-Apps mit Zugriff „Jeder“ erlauben. Ist nur „Jeder in der Organisation“ freigegeben, kann der Rechner die Web-App ohne Anmeldung nicht aufrufen.
 - **Sicherheit:** Die Web-App-URL ist öffentlich erreichbar und durch einen Token geschützt. `config.json` daher nicht weitergeben. Neuer Token: im Editor `setupToken` ausführen, dann den Assistenten erneut starten.
@@ -215,7 +234,7 @@ Auf dem Mac dieselben Parameter in Kleinschreibung mit `--`, z. B. `run.sh plan 
 | Log | `autotiming.log` im Installationsordner | `autotiming.log` im Installationsordner |
 | Teststart | `Start-AutoTiming.ps1 -Trigger Test -Force` | `run.sh start --trigger Test --force` |
 | Aufgaben prüfen | Aufgabenplanung, Aufgaben `AutoTiming*` | `launchctl list \| grep autotiming` |
-| Deinstallieren | `Install-AutoTiming.ps1 -Uninstall` | `run.sh install --uninstall` |
+| Deinstallieren | `Deinstallieren.bat` | `Deinstallieren.command` |
 
 - **Trockenlauf ohne Änderung:** im Apps-Script-Editor Funktion `testRun` ausführen.
 - **Startzeit am selben Tag erneut setzen:** Skripteigenschaft `lastStartDate` im Apps-Script-Projekt löschen und Teststart ausführen.
@@ -248,6 +267,7 @@ Nur nötig, wenn das Setup nicht genutzt werden kann, etwa weil clasp von der IT
 | `Install-AutoTiming.*` | Assistent: Verbindung, Arbeitszeitmodell, geplante Aufgabe |
 | `Start-AutoTiming.ps1`, `Update-AutoTiming.ps1` | Meldet den ersten Start des Tages, berechnet die Woche neu |
 | `Upgrade-AutoTiming.*` | Updates aus den GitHub-Releases |
+| `Deinstallieren.*`, `mac/Deinstallieren.command` | Vollständige Deinstallation inkl. Aufgaben, Verknüpfung und Ordnern |
 | `AutoTiming.Common.ps1`, `AutoTiming.Clasp.ps1` | Gemeinsame Funktionen, Node.js/clasp und Apps-Script-Bereitstellung |
 | `mac/` | Mac-Client (`autotiming.mjs`, Node.js) mit Doppelklick-Startern `*.command` |
 | `build/` | Setup-EXE (`SetupLauncher.cs`, `Build-SetupExe.ps1`) und Mac-Installer (`Build-MacPkg.sh`, `macos/`) |

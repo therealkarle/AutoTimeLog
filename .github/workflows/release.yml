@@ -66,6 +66,19 @@ jobs:
         shell: powershell
         run: .\build\Build-SetupExe.ps1 -OutDir dist
 
+      - name: Testdeinstallation
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'AutoTiming'
+          New-Item -ItemType Directory -Force (Join-Path $dir 'gas') | Out-Null
+          Copy-Item Deinstallieren.ps1, Deinstallieren.bat $dir
+          '{"scriptId":"TEST"}' | Set-Content (Join-Path $dir 'gas\.clasp.json')
+          Register-ScheduledTask -TaskName 'AutoTiming-Test' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit') | Out-Null
+          & (Join-Path $dir 'Deinstallieren.ps1') -Ja -ClaspBehalten
+          Start-Sleep -Seconds 6
+          if (Get-ScheduledTask -TaskName 'AutoTiming*' -ErrorAction SilentlyContinue) { throw 'Aufgabe noch vorhanden' }
+          if (Test-Path $dir) { throw 'Installationsordner noch vorhanden' }
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -94,6 +107,16 @@ jobs:
           test -f "$app/apps-script/Code.gs"
           "$app/run.sh" selftest
           AUTOTIMING_DATA="$RUNNER_TEMP/at" "$app/run.sh" tick; echo "tick ohne Einrichtung: $?"
+
+      - name: Testdeinstallation
+        run: |
+          app="$HOME/Applications/AutoTiming"
+          data="$RUNNER_TEMP/at-uninstall"
+          mkdir -p "$data/gas" "$HOME/Library/LaunchAgents" "$HOME/Desktop"
+          echo '{"scriptId":"TEST"}' > "$data/gas/.clasp.json"
+          ln -sf "$app/Kalender-Aktualisieren.command" "$HOME/Desktop/AutoTiming - Kalender aktualisieren.command"
+          AUTOTIMING_DATA="$data" "$app/Deinstallieren.command" --ja --clasp-behalten
+          test ! -e "$app" && test ! -e "$data" && test ! -L "$HOME/Desktop/AutoTiming - Kalender aktualisieren.command"
 
       - uses: actions/upload-artifact@v4
         with:

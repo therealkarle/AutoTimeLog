@@ -12,3 +12,7 @@ Schritt-für-Schritt-Anleitung: **[Installation in ca. 5 Minuten](https://github
 
 Bestehende Installationen mit aktivem AutoUpdate holen sich diese Version beim nächsten ersten Start des Tages selbst, manuell per `Upgrade-AutoTiming.bat`.
 
+
+## Deinstallation
+
+`Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner doppelklicken. Details: **[Deinstallation](https://github.com/therealkarle/AutoTimeLog#deinstallation)**
