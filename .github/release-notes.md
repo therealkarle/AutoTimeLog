@@ -18,6 +18,11 @@ Bestehende Installationen mit aktivem AutoUpdate holen sich diese Version beim n
 `Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner doppelklicken. Details: **[Deinstallation](https://github.com/therealkarle/AutoTimeLog#deinstallation)**
 
 
+## Neu in 1.4.1
+
+- Das `%` am berechneten Ende bleibt heute auch nach Erreichen des Feierabends stehen und entfällt erst am nächsten Tag
+
+
 ## Neu in 1.4.0
 
 - Urlaubserkennung im Kalender
