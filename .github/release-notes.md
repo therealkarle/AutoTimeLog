@@ -16,3 +16,10 @@ Bestehende Installationen mit aktivem AutoUpdate holen sich diese Version beim n
 ## Deinstallation
 
 `Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner doppelklicken. Details: **[Deinstallation](https://github.com/therealkarle/AutoTimeLog#deinstallation)**
+
+
+## Neu in 1.4.0
+
+- Urlaubserkennung im Kalender
+- `Future-Aktualisieren.bat`: Termine weiter in der Zukunft aktualisieren
+- Mehrere Pausen pro Tag
