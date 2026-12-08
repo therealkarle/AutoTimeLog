@@ -146,7 +146,8 @@ Rest: < 5:00 h
 - **Ab einem Tag:** Wert hinter `/` an einem beliebigen Tag ändern, z. B. am Mittwoch `Woche: 16:00 / 32:00 h`. Das neue Soll gilt ab diesem Tag bis Sonntag, Montag und Dienstag behalten 40:00.
 - **Für die ganze Woche:** `/backfill` anhängen (`Woche: 16:00 / 32:00 h /backfill`). Das Soll gilt dann rückwirkend ab Montag, der Marker wird danach entfernt.
 - **Ausgleich am Wochenende:** Der letzte Arbeitstag mit Tagestermin bekommt den Rest bis zum Wochensoll, auch über 8 h bei Minusstunden. Reicht der Rest nicht, wird der Tag davor gekürzt, danach der davor.
-- **Feiertag oder Urlaub:** Tagestermin löschen. Fehlt der Freitag, gleicht der Donnerstag aus. Zusätzlich das Wochensoll senken, z. B. `32:00 h /backfill`, sonst verteilt sich der fehlende Tag auf die übrigen.
+- **Urlaub und Feiertage automatisch:** Einträge im Kalender „Urlaub digitalagenten“ senken das Wochensoll und markieren den Tagestermin, siehe [FORMULAR.md](FORMULAR.md#urlaub-aus-dem-urlaubskalender). Ganztags: Titel `🏝️ Florian Urlaub`, Tagessoll 0. Halbtags: halbes Tagessoll, Titel `Florian 07:00 - %11:00 - 🏝️ Nachmittag frei`.
+- **Feiertag oder Urlaub ohne Urlaubskalender:** Tagestermin löschen. Fehlt der Freitag, gleicht der Donnerstag aus. Zusätzlich das Wochensoll senken, z. B. `32:00 h /backfill`, sonst verteilt sich der fehlende Tag auf die übrigen.
 - **Arbeit an einem freien Tag:** Wird an einem Tag mit Tagessoll 0 ein Tagestermin angelegt, gilt der längste Arbeitstag als Tagessoll; die Woche gleicht entsprechend aus.
 - **Wochenabschluss:** Beim ersten Start in einer neuen Woche wird die Vorwoche noch einmal durchgerechnet und abgeschlossen.
 
@@ -167,6 +168,8 @@ Zum Ändern den Assistenten erneut starten: Windows `Install-AutoTiming.cmd`, ma
 | Tagestermin anlegen | `j` | Fehlt an einem Arbeitstag der Termin, wird er angelegt; keine Serie nötig |
 | Ende nach Terminen | `j` | Berechnetes Ende nie vor dem Ende des letzten Kalendertermins des Tages |
 | Termine zählen bis | `18:00` | Später endende Termine (z. B. Sport am Abend) zählen dafür nicht; `-` = alle |
+| `Urlaubskalender` (nur `config.json`) | leer | Kalender-ID des Urlaubskalenders; leer = „Urlaub digitalagenten“, `-` = aus |
+| `UrlaubName` (nur `config.json`) | `Florian Zahn, FZN` | Namen, unter denen die Person im Urlaubskalender steht; leer = aus der E-Mail (`vorname.nachname`) |
 
 Der Assistent prüft alles gegen die eigene Web-App und speichert erst, wenn die Verbindung steht.
 

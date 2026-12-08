@@ -100,6 +100,8 @@ $s = [ordered]@{
     TermineAnlegen      = [bool](Get-AtDefault 'Einstellungen.TermineAnlegen' $true)
     EndeNachTerminen    = [bool](Get-AtDefault 'Einstellungen.EndeNachTerminen' $true)
     TermineBis          = [string](Get-AtDefault 'Einstellungen.TermineBis' '18:00')
+    Urlaubskalender     = [string](Get-AtDefault 'Einstellungen.Urlaubskalender' '')
+    UrlaubName          = [string](Get-AtDefault 'Einstellungen.UrlaubName' '')
 }
 $stdHours = @{ Mo = '8:00'; Di = '8:00'; Mi = '8:00'; Do = '8:00'; Fr = '8:00'; Sa = '0'; So = '0' }
 foreach ($d in $days) { $s.Arbeitstage[$d] = [string](Get-AtDefault "Einstellungen.Arbeitstage.$d" $stdHours[$d]) }

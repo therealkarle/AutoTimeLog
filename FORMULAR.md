@@ -109,6 +109,23 @@ Gleiche Logik wie beim Ende im Titel:
 - Ist-Tage zeigen kein `%`, eine berechnete Pause wird dort trotzdem weiter berechnet.
 - Wird der Mittagspausentermin geändert, übernimmt eine von Hand gesetzte Pause seine Dauer; eine berechnete rechnet mit der neuen Dauer.
 
+## Urlaub aus dem Urlaubskalender
+Bei jedem Lauf liest das Skript den Kalender „Urlaub digitalagenten“ (Einstellung `Urlaubskalender`) für die jeweilige Woche. Es zählen Einträge, die die Person selbst angelegt hat (Ersteller = eigenes Konto) oder deren Titel ihren vollen Namen enthält (`UrlaubName`, Standard aus der E-Mail, z. B. „Florian Zahn“). Feiertage, die die Person selbst einträgt, zählen ebenfalls.
+
+| Eintrag im Urlaubskalender | Tagestermin | Tagessoll | Wochensoll |
+|---|---|---|---|
+| `Florian Zahn` (ganztägig, auch mehrtägig) | `🏝️ Florian Urlaub` | 0 | − Tagessoll |
+| `Tag der deutschen Einheit` (selbst angelegt) | `🏝️ Florian Tag der deutschen Einheit` | 0 | − Tagessoll |
+| `Florian Zahn (First Half-Day)` oder „Vormittag“ | `Florian 12:30 - %16:30 - 🏝️ Vormittag frei` | Hälfte | − halbes Tagessoll |
+| `Florian Zahn (Second Half-Day)` oder „Nachmittag“ | `Florian 07:00 - %11:00 - 🏝️ Nachmittag frei` | Hälfte | − halbes Tagessoll |
+
+- **Ganztags:** Geplante Uhrzeiten (heute und künftig) entfallen, der Tag zählt 0 h. Vergangene Tage mit eingetragenen Uhrzeiten behalten sie.
+- **Trotzdem gearbeitet:** Uhrzeiten an den Titel anhängen (`🏝️ Florian Urlaub 10:00-12:00`) oder `Zusatz: 120 min` in die Beschreibung schreiben. Die Stunden zählen zur Woche, die übrigen geplanten Tage werden entsprechend kürzer.
+- **Halbtags:** Ende, Pause (unter *Pause ab Tagessoll* keine) und Ausgleich laufen wie an normalen Tagen, nur mit halbem Tagessoll.
+- **Urlaub gestrichen:** Der ursprüngliche Titel wird wiederhergestellt, das Wochensoll steigt wieder.
+- Fehlt an einem Urlaubstag der Tagestermin, sinkt das Wochensoll trotzdem.
+- Ein von Hand geändertes Wochensoll (Wert hinter `/`) geht vor und wird nicht zusätzlich um Urlaub gekürzt.
+
 ## Wochensoll ändern
 - Standard: Summe der *Stunden aller Wochentage* (5 × 8:00 = 40:00) oder der feste *Wochensoll*.
 - Wert hinter `/` an einem beliebigen Tag ändern → gilt **ab diesem Tag** für den Rest der Woche.

@@ -545,6 +545,50 @@ Q2 = PW(Q.days[4].title, Q.days[4].desc.replace('Pause: %0', 'Pause: *45'), Q.st
 eq('Pause *: fest', [Q2.days[4].pause, /^Pause: \*45 min/.test(Q2.days[4].desc)], [45, true]);
 A.applySettings(FLORIAN);
 
+// Urlaub
+A.applySettings(FLORIAN);
+const NAMES = A.vacNames('florian.zahn@example.com');
+eq('Urlaub: Name aus E-Mail', NAMES, ['florian zahn']);
+eq('Urlaub: Name im Titel', [A.titleHasName('Florian Zahn (Second Half-Day)', NAMES), A.titleHasName('Florian See', NAMES)], [true, false]);
+eq('Urlaub: ganztags', A.classifyVacation('Florian Zahn', NAMES), { half: false, part: '', label: 'Urlaub' });
+eq('Urlaub: 2. Hälfte', A.classifyVacation('Florian Zahn (Second Half-Day)', NAMES), { half: true, part: 'Nachmittag', label: 'Urlaub' });
+eq('Urlaub: 1. Hälfte', A.classifyVacation('Florian Zahn (First Half-Day)', NAMES).part, 'Vormittag');
+eq('Urlaub: Feiertag', A.classifyVacation('Tag der deutschen Einheit', NAMES).label, 'Tag der deutschen Einheit');
+const VW = (fri, extra) => [
+  { date: '2026-12-07', title: 'Florian 07:00 - 16:00', desc: TEMPLATE },
+  { date: '2026-12-08', title: 'Florian 07:00 - 16:00', desc: TEMPLATE },
+  { date: '2026-12-09', title: 'Florian 07:00 - %16:00', desc: TEMPLATE },
+  { date: '2026-12-10', title: 'Florian 07:00 - %16:00', desc: TEMPLATE },
+  { date: '2026-12-11', title: fri || 'Florian 07:00 - %16:00', desc: (extra || TEMPLATE) },
+];
+const FULL = { '2026-12-11': { half: false, part: '', label: 'Urlaub' } };
+let V = A.computeWeek(VW(), { today: '2026-12-08', mode: 'recalc', state: null, vacation: FULL });
+eq('Urlaub: Titel ganztags', V.days[4].title, '🏝️ Florian Urlaub');
+eq('Urlaub: Wochensoll 32', A.fmtHM(V.days[0].soll), '32:00');
+eq('Urlaub: Do bekommt Rest 8:00', V.days[3].title, 'Florian 07:00 - %16:00');
+eq('Urlaub: Tag Netto 0', A.fmtHM(V.days[4].netto), '0:00');
+// Folgelauf stabil
+let V2 = A.computeWeek(V.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc })), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: FULL });
+eq('Urlaub: stabil', V2.days.map(d => d.changed), [false, false, false, false, false]);
+// Zusatz am Urlaubstag zählt, die übrigen Tage werden kürzer
+V2 = A.computeWeek(V.days.map((d, i) => ({ date: d.date, title: d.title, desc: i === 4 ? d.desc.replace('Zusatz: 0', 'Zusatz: 120') : d.desc })), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: FULL });
+eq('Urlaub: Zusatz zählt', [A.fmtHM(V2.days[4].netto), V2.days[3].title], ['2:00', 'Florian 07:00 - %14:00']);
+// Stunden von–bis am Urlaubstag
+V2 = A.computeWeek(VW('🏝️ Florian Urlaub 10:00-12:00', V.days[4].desc), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: FULL });
+eq('Urlaub: von–bis zählt', [V2.days[4].title, A.fmtHM(V2.days[4].netto)], ['🏝️ Florian Urlaub 10:00 - 12:00', '2:00']);
+// Urlaub gestrichen → ursprünglicher Titel
+V2 = A.computeWeek(VW(V.days[4].title, V.days[4].desc), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: {} });
+eq('Urlaub gestrichen', [V2.days[4].title, A.fmtHM(V2.days[4].soll)], ['Florian 07:00 - %16:00', '40:00']);
+// Halbtags: Tagessoll 4:00, keine Pause (unter 4 h-Regel: FLORIAN ab 4:00 → Pause), Titel mit Zusatz
+const HALF = { '2026-12-10': { half: true, part: 'Vormittag', label: 'Urlaub' } };
+V = A.computeWeek(VW(), { today: '2026-12-08', mode: 'recalc', state: null, vacation: HALF });
+eq('Halbtags: Titel', V.days[3].title, 'Florian 07:00 - %12:00 - 🏝️ Vormittag frei');
+eq('Halbtags: Wochensoll 36', A.fmtHM(V.days[0].soll), '36:00');
+V2 = A.computeWeek(V.days.map(d => ({ date: d.date, title: d.title, desc: d.desc })), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: HALF });
+eq('Halbtags: stabil', V2.days.map(d => d.changed), [false, false, false, false, false]);
+V2 = A.computeWeek(V.days.map(d => ({ date: d.date, title: d.title, desc: d.desc })), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: {} });
+eq('Halbtags gestrichen', V2.days[3].title, 'Florian 07:00 - %16:00');
+
 // Wochensoll explizit (z. B. 38,5 h bei 5 × 8 h Plan)
 A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
 eq('Wochensoll explizit', A.fmtHM(A.defaultWeekSoll()), '38:30');

@@ -413,6 +413,8 @@ async function cmdInstall(o) {
     TermineAnlegen: Boolean(def('Einstellungen.TermineAnlegen', true)),
     EndeNachTerminen: Boolean(def('Einstellungen.EndeNachTerminen', true)),
     TermineBis: String(def('Einstellungen.TermineBis', '18:00')),
+    Urlaubskalender: String(def('Einstellungen.Urlaubskalender', '')),
+    UrlaubName: String(def('Einstellungen.UrlaubName', '')),
   };
   const std = { Mo: '8:00', Di: '8:00', Mi: '8:00', Do: '8:00', Fr: '8:00', Sa: '0', So: '0' };
   for (const d of DAYS) s.Arbeitstage[d] = String(def(`Einstellungen.Arbeitstage.${d}`, std[d]));

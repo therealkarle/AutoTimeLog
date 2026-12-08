@@ -87,8 +87,15 @@ var DEFAULTS = {
   GRID: [0, 10, 15, 20, 30, 40, 45, 50],   // erlaubte Minuten beim Abrunden der Startzeit
   AUTO_CREATE: true,                       // fehlenden Tagestermin an Arbeitstagen anlegen
   END_AFTER_EVENTS: true,                  // berechnetes Ende nie vor dem Ende des letzten Termins des Tages
-  EVENTS_UNTIL: 18 * 60                    // Termine, die später enden, zählen dabei nicht (null = alle)
+  EVENTS_UNTIL: 18 * 60,                   // Termine, die später enden, zählen dabei nicht (null = alle)
+  VAC_CAL: 'digitalagenten.com_i3rur7meupe3g78emgkqdt30ls@group.calendar.google.com', // Urlaubskalender, null = aus
+  VAC_NAMES: null                          // Namen im Urlaubskalender, null = aus der E-Mail (vorname.nachname)
 };
+
+/** Markierung für Urlaubstage im Titel. */
+var VAC_ICON = '🏝️';
+var VAC_PREFIX_RE_ = /^\s*🏝️?\s*/;
+var VAC_SUFFIX_RE_ = /\s*-?\s*🏝️?[^]*$/;
 
 var CONFIG = {};
 var WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -201,6 +208,14 @@ function normalizeSettings(s) {
       if (cfg.EVENTS_UNTIL === null || cfg.EVENTS_UNTIL < 0 || cfg.EVENTS_UNTIL > 24 * 60) errors.push('TermineBis ungültig: ' + s.TermineBis);
     }
   }
+  // Urlaubskalender: leer = Standard, "-" = aus, sonst Kalender-ID
+  if (s.Urlaubskalender !== undefined && s.Urlaubskalender !== null && String(s.Urlaubskalender).trim() !== '') {
+    var uk = String(s.Urlaubskalender).trim();
+    cfg.VAC_CAL = uk === '-' ? null : uk;
+  }
+  if (s.UrlaubName !== undefined && s.UrlaubName !== null && String(s.UrlaubName).trim() !== '') {
+    cfg.VAC_NAMES = String(s.UrlaubName).split(/[,;]/).map(function (x) { return x.trim(); }).filter(String);
+  }
   if (s.Zeitzone) cfg.TZ = String(s.Zeitzone);
   return { cfg: cfg, errors: errors };
 }
@@ -225,6 +240,7 @@ function describeConfig() {
     rundung: CONFIG.GRID.join(','),
     termineAnlegen: CONFIG.AUTO_CREATE,
     endeNachTerminen: CONFIG.END_AFTER_EVENTS ? 'ja, Termine mit Ende bis ' + (CONFIG.EVENTS_UNTIL === null ? '24:00' : fmtClock(CONFIG.EVENTS_UNTIL)) : 'nein',
+    urlaubskalender: CONFIG.VAC_CAL ? CONFIG.VAC_CAL + (CONFIG.VAC_NAMES ? ' (Namen: ' + CONFIG.VAC_NAMES.join(', ') + ')' : '') : 'aus',
     zeitzone: CONFIG.TZ
   };
 }
@@ -348,10 +364,82 @@ function renderSlot_(v, fix, min, max, auto) {
  * Titel schreiben; Markierungen (*, >, <) aus dem gelesenen Titel t bleiben erhalten.
  * autoEnd: Ende wurde vom Skript berechnet → "%" davor.
  */
-function renderTitle(start, end, t, autoEnd) {
+function renderTitle(start, end, t, autoEnd, vac) {
   t = t || {};
-  return CONFIG.TITLE_PREFIX + ' ' + renderSlot_(start, t.fixStart, t.minStart, t.maxStart) + ' - ' +
-         renderSlot_(end, t.fixEnd, t.minEnd, t.maxEnd, autoEnd);
+  var times = renderSlot_(start, t.fixStart, t.minStart, t.maxStart) + ' - ' +
+              renderSlot_(end, t.fixEnd, t.minEnd, t.maxEnd, autoEnd);
+  if (vac && !vac.half) return vacTitle_(vac) + ' ' + times;
+  return CONFIG.TITLE_PREFIX + ' ' + times + (vac ? vacSuffix_(vac) : '');
+}
+
+/* ---------- Urlaub ---------- */
+
+/** Ganztägiger Urlaub: "🏝️ Florian Urlaub" (bzw. Titel des Eintrags, z. B. Feiertag). */
+function vacTitle_(vac) { return VAC_ICON + ' ' + CONFIG.TITLE_PREFIX + ' ' + (vac.label || 'Urlaub'); }
+
+/** Halbtags: " - 🏝️ Vormittag frei" hinter dem normalen Titel. */
+function vacSuffix_(vac) { return ' - ' + VAC_ICON + ' ' + (vac.part ? vac.part + ' frei' : 'halbtags frei'); }
+
+/** Titel ohne Urlaubsmarkierung (für parseTitle) und Art der Markierung: 'full', 'half' oder ''. */
+function stripVacation_(title) {
+  var s = String(title || '');
+  if (VAC_PREFIX_RE_.test(s)) return { core: s.replace(VAC_PREFIX_RE_, ''), mark: 'full' };
+  if (VAC_SUFFIX_RE_.test(s)) return { core: s.replace(VAC_SUFFIX_RE_, ''), mark: 'half' };
+  return { core: s, mark: '' };
+}
+
+/** Namen, unter denen die Person im Urlaubskalender steht: Einstellung UrlaubName, sonst aus der E-Mail. */
+function vacNames_(email) {
+  if (CONFIG.VAC_NAMES && CONFIG.VAC_NAMES.length) return CONFIG.VAC_NAMES;
+  var local = String(email || '').split('@')[0];
+  if (!local) return [];
+  return [local.split(/[._-]+/).filter(String).join(' ')];
+}
+
+/** Steht der Name als ganze Wortfolge im Titel? */
+function titleHasName_(title, names) {
+  var b = '[^0-9A-Za-zÄÖÜäöüß]';
+  return (names || []).some(function (n) {
+    var words = n.trim().split(/\s+/).map(escapeRe_).join('\\s+');
+    return !!words && new RegExp('(?:^|' + b + ')' + words + '(?:$|' + b + ')', 'i').test(String(title || ''));
+  });
+}
+
+/**
+ * Eintrag des Urlaubskalenders deuten.
+ *   "Florian Zahn"                     → ganztägig, Titel "🏝️ Florian Urlaub"
+ *   "Florian Zahn (First Half-Day)"    → halbtags, Vormittag frei
+ *   "Florian Zahn (Second Half-Day)"   → halbtags, Nachmittag frei
+ *   "Tag der deutschen Einheit"        → ganztägig, Titel "🏝️ Florian Tag der deutschen Einheit"
+ * Auch deutsch: "Vormittag", "Nachmittag", "halb", "½".
+ * → {half, part: 'Vormittag'|'Nachmittag'|'', label}
+ */
+function classifyVacation(title, names) {
+  var t = String(title || '');
+  var part = /first\s*half|vormittag|\bvorm\b/i.test(t) ? 'Vormittag'
+           : /second\s*half|nachmittag|\bnachm\b/i.test(t) ? 'Nachmittag' : '';
+  var half = !!part || /half[\s-]*day|halbtag|halber\s+tag|\bhalb\b|½/i.test(t);
+  var label = t.replace(/\([^)]*\)/g, ' ')
+               .replace(/\b(first|second)\s*half[\s-]*day\b|\bhalf[\s-]*day\b|halbtags?|halber\s+tag|vormittags?|nachmittags?|½/gi, ' ')
+               .replace(/[\s,;:–-]+/g, ' ').trim();
+  if (!label || (names || []).some(function (n) { return n.trim().toLowerCase() === label.toLowerCase(); }) ||
+      /^urlaub$/i.test(label)) label = 'Urlaub';
+  return { half: half, part: part, label: label };
+}
+
+/** Zwei Einträge am selben Tag zusammenführen: ganztägig geht vor halbtags. */
+function mergeVacation_(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  if (!a.half) return a;
+  if (!b.half) return b;
+  return a.part && b.part && a.part !== b.part ? { half: false, part: '', label: 'Urlaub' } : a;
+}
+
+/** Minuten, um die ein Urlaubstag das Wochensoll senkt (ganztags Tagessoll, halbtags die Hälfte). */
+function vacReduce_(date, vac) {
+  var plan = CONFIG.PLAN[dowIdx(date)];
+  return vac ? (vac.half ? Math.round(plan / 2) : plan) : 0;
 }
 
 /**
@@ -484,7 +572,9 @@ function renderDescription(f) {
  * state: {written:{date:min}, anchors:{date:min}} (letzter Stand des Skripts)
  * → {soll:[min...], anchors:{...}, changed:[date...]}
  */
-function resolveSoll(days, state) {
+function resolveSoll(days, state, base) {
+  var std = defaultWeekSoll();
+  if (base === undefined || base === null) base = std;
   var written = (state && state.written) || {};
   var anchors = {};
   var k;
@@ -494,8 +584,9 @@ function resolveSoll(days, state) {
   for (var i = 0; i < days.length; i++) {
     var d = days[i];
     if (d.soll === null || d.soll === undefined) continue;
-    var ref = written.hasOwnProperty(d.date) ? written[d.date] : defaultWeekSoll();
-    if (d.soll !== ref || d.backfill) {
+    // noch nie geschrieben: Standard und um Urlaub gekürztes Soll gelten beide als unverändert
+    var same = written.hasOwnProperty(d.date) ? d.soll === written[d.date] : (d.soll === std || d.soll === base);
+    if (!same || d.backfill) {
       changed.push(d.date);
       if (d.backfill) {
         for (var j = 0; j <= i; j++) anchors[days[j].date] = d.soll;
@@ -504,7 +595,7 @@ function resolveSoll(days, state) {
       }
     }
   }
-  var soll = [], cur = defaultWeekSoll();
+  var soll = [], cur = base;
   for (var n = 0; n < days.length; n++) {
     if (anchors.hasOwnProperty(days[n].date)) cur = anchors[days[n].date];
     soll.push(cur);
@@ -578,13 +669,28 @@ function computeWeek(days, opts) {
   var st = opts.state || {};
   var pauseState = st.pauses || {};
   var markedState = st.marked || {};
+  var vacation = opts.vacation || {}, vacOrigState = st.vacOrig || {}, vacOrig = {};
   var parsed = days.map(function (d) {
-    var p = parseDescription(d.desc);
-    return { date: d.date, title: d.title, desc: d.desc, p: p, t: parseTitle(d.title) };
+    var p = parseDescription(d.desc), vac = vacation[d.date] || null;
+    var sv = stripVacation_(d.title), t = parseTitle(sv.core);
+    if (vac && !vac.half && sv.mark !== 'full') {
+      // Tag wird zum Urlaubstag: ursprünglichen Titel merken; geplante Uhrzeiten (heute/künftig, Ende nicht
+      // von Hand) entfallen, damit nur eingetragene Stunden zählen. Vergangene Uhrzeiten bleiben.
+      vacOrig[d.date] = sv.core;
+      if (t && d.date >= opts.today && !manualEnd_(t, markedState[d.date])) t = null;
+    } else if (vac && !vac.half && vacOrigState[d.date]) vacOrig[d.date] = vacOrigState[d.date];
+    else if ((!vac || vac.half) && sv.mark === 'full' && !t) {
+      // Urlaub gestrichen oder nur noch halbtags: ursprünglichen Titel wiederherstellen
+      var back = vacOrigState[d.date] || newDayTitle_(8 * 60);
+      t = parseTitle(back);
+    }
+    return { date: d.date, title: d.title, desc: d.desc, p: p, t: t, vac: vac };
   });
+  var vacBase = defaultWeekSoll();
+  for (var vd in vacation) vacBase -= vacReduce_(vd, vacation[vd]);   // opts.vacation enthält nur Tage dieser Woche
   var res = resolveSoll(parsed.map(function (x) {
     return { date: x.date, soll: x.p.soll, backfill: x.p.backfill };
-  }), opts.state);
+  }), opts.state, Math.max(0, vacBase));
   var maxPlan = Math.max.apply(null, CONFIG.PLAN);
 
   // 1) Tage einordnen: actual (Ist aus dem Titel), plan (Projektion), future (nur Soll/Pause)
@@ -596,7 +702,10 @@ function computeWeek(days, opts) {
     var forced = x.date > opts.today ? forcePause_(opts.lunchSource, x.p.pause, x.p.pauseMark, lunch, lunchNewer) : null;
     if (forced) pk = forced;
     var plan = CONFIG.PLAN[dowIdx(x.date)], kind, planMin = 0, start = null;
-    if (isToday && opts.mode === 'start') {
+    if (x.vac) plan = x.vac.half ? Math.round(plan / 2) : 0;   // Urlaub: Tagessoll halbiert bzw. 0
+    if (x.vac && !x.vac.half && (!x.t || x.t.end === null)) kind = 'vacation';  // ganztags ohne eingetragene Stunden
+    else if (x.vac && !x.vac.half) kind = 'actual';                             // ganztags mit Stunden "von–bis"
+    else if (isToday && opts.mode === 'start') {
       kind = 'plan'; planMin = plan > 0 ? plan : maxPlan;
       start = !x.t ? opts.startMin : x.t.fixStart ? x.t.start : clamp_(opts.startMin, x.t.minStart, x.t.maxStart);
     }
@@ -626,7 +735,10 @@ function computeWeek(days, opts) {
   var result = {}, projRest = {};
   if (planned.length) {
     var cumBefore = 0;
-    items.forEach(function (it) { if (it.kind === 'actual') cumBefore += actualNetto_(it).netto; });
+    items.forEach(function (it) {
+      if (it.kind === 'actual') cumBefore += actualNetto_(it).netto;
+      else if (it.kind === 'vacation') cumBefore += it.zusatz - it.abzug;
+    });
     var fixedNet = {};
     planned.forEach(function (it) {
       if (it.manual) { result[it.i] = manualNetto_(it); fixedNet[it.i] = result[it.i].netto; }
@@ -660,7 +772,7 @@ function computeWeek(days, opts) {
       f.pause = r.pause; f.netto = r.netto;
       f.nettoB = it.nettoB; f.restB = it.restB;
       var fixStart = !!(x.t && x.t.fixStart);
-      title = renderTitle(it.start, r.end, x.t, !it.manual);
+      title = renderTitle(it.start, r.end, x.t, !it.manual, x.vac);
       if (x.date === opts.today) { cum += f.netto; f.woche = cum; f.rest = soll - cum; }
       else if (it.restB) f.rest = projRest[it.i]; // künftiger Tag: Rest nur mit Anweisung zeigen
       info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + (fixStart ? ' (fest)' : '') + ', ' : 'Plan ') +
@@ -678,8 +790,14 @@ function computeWeek(days, opts) {
       f.pause = a.pause; f.netto = a.netto;
       cum += f.netto;
       f.woche = cum; f.rest = soll - cum;
-      title = renderTitle(x.t.start, x.t.end, x.t);
-      info = 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
+      title = renderTitle(x.t.start, x.t.end, x.t, false, x.vac);
+      info = (x.vac && !x.vac.half ? 'Urlaub mit Stunden, ' : '') + 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
+    } else if (it.kind === 'vacation') {
+      // ganztägiger Urlaub ohne Uhrzeiten: Tagessoll 0, es zählen nur Zusatz und Abzug
+      f.pause = null; f.netto = it.zusatz - it.abzug;
+      cum += f.netto; f.woche = cum; f.rest = soll - cum;
+      title = vacTitle_(x.vac);
+      info = 'Urlaub' + (f.netto ? ', Netto ' + fmtHM(f.netto) : '') + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
     } else {
       // Zukunft ohne Plan (freier Tag): nur Soll nachführen, Ist-Felder leer lassen
       f.pause = it.pk.v !== null ? it.pk.v : it.base;
@@ -688,7 +806,7 @@ function computeWeek(days, opts) {
 
     // Mittagspausentermin nur nachziehen, wenn die Pause im Formular geändert wurde (nicht bei Pause 0)
     // berechnete Pause an geplanten und freien Tagen mit "%", fest mit "*", Ist-Tage ohne Zeichen
-    f.pauseMark = it.pk.fix ? '*' : (!it.pk.explicit && it.kind !== 'actual' && f.pause !== null ? '%' : '');
+    f.pauseMark = it.pk.fix && f.pause !== null ? '*' : (!it.pk.explicit && it.kind !== 'actual' && f.pause !== null ? '%' : '');
     var lunch = it.lunch;
     var lunchTarget = (it.pk.fromDesc && lunch !== null && f.pause > 0 && f.pause !== lunch) ? f.pause : null;
     if (lunchTarget !== null) info += ', Mittagspause ' + lunch + ' → ' + lunchTarget + ' min';
@@ -702,7 +820,7 @@ function computeWeek(days, opts) {
                lunchTarget: lunchTarget, pause: f.pause, lunch: lunch,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
-  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked },
+  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked, vacOrig: vacOrig },
            sollChanged: res.changed };
 }
 
@@ -919,7 +1037,8 @@ function handle_(req) {
     if (errors.length) return json_({ ok: false, error: 'settings', details: errors });
     if (req.action === 'settings') {
       return json_({ ok: true, status: 'settings_saved', account: CalendarApp.getDefaultCalendar().getId(),
-                     calendar: CalendarApp.getDefaultCalendar().getName(), settings: describeConfig() });
+                     calendar: CalendarApp.getDefaultCalendar().getName(), settings: describeConfig(),
+                     vacationCalendar: CONFIG.VAC_CAL ? (vacCalendar_() ? vacCalendar_().getName() : 'nicht erreichbar') : 'aus' });
     }
     if (req.action === 'start') return json_(startDay_(req.ts ? new Date(req.ts) : new Date(), req.trigger || ''));
     if (req.action === 'recalc') return json_(recalc_(req.week || null));
@@ -978,7 +1097,7 @@ function dayEvents_(cal, dateStr) {
     var t = ev.getTitle();
     if (ev.isAllDayEvent()) {
       // Termin mit Uhrzeiten im Titel bevorzugen (z. B. vor "Florian Geburtstag")
-      if (t.indexOf(CONFIG.TITLE_PREFIX) === 0 && (!main || (!mainHasTime && parseTitle(t)))) {
+      if (isDayTitle_(t) && (!main || (!mainHasTime && parseTitle(t)))) {
         main = ev; mainHasTime = !!parseTitle(t);
       }
     } else if (CONFIG.LUNCH_TITLE && CONFIG.LUNCH_TITLE.test(t)) {
@@ -1009,6 +1128,44 @@ function countsAsLastEvent(type, declined, sameDay, endMin) {
 }
 
 function eventForDate_(cal, dateStr) { return dayEvents_(cal, dateStr).main; }
+
+/** Tagestermin-Titel: beginnt mit dem Namen, auch mit Urlaubsmarkierung davor ("🏝️ Florian Urlaub"). */
+function isDayTitle_(t) {
+  return String(t || '').indexOf(CONFIG.TITLE_PREFIX) === 0 ||
+         (VAC_PREFIX_RE_.test(t) && String(t).replace(VAC_PREFIX_RE_, '').indexOf(CONFIG.TITLE_PREFIX) === 0);
+}
+
+/** Urlaubskalender (CONFIG.VAC_CAL) oder null, wenn aus oder nicht erreichbar. */
+function vacCalendar_() {
+  if (!CONFIG.VAC_CAL) return null;
+  try { return CalendarApp.getCalendarById(CONFIG.VAC_CAL); } catch (e) { return null; }
+}
+
+/**
+ * Urlaub der Person in der Woche ab monday: {datum: {half, part, label}}.
+ * Zählt Einträge, die die Person selbst angelegt hat oder die ihren Namen im Titel tragen (vacNames_).
+ * Ganztägige Einträge über mehrere Tage gelten für jeden Tag, Einträge mit Uhrzeit für ihren Starttag.
+ */
+function loadVacation_(monday) {
+  var cal = vacCalendar_(), res = {};
+  if (!cal) return res;
+  var me = String(CalendarApp.getDefaultCalendar().getId()).toLowerCase(), names = vacNames_(me);
+  var from = Utilities.parseDate(monday + ' 00:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
+  var to = Utilities.parseDate(addDays(monday, 7) + ' 00:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
+  var sunday = addDays(monday, 6);
+  cal.getEvents(from, to).forEach(function (ev) {
+    var title = ev.getTitle(), mine = false;
+    try { mine = ev.getCreators().some(function (c) { return String(c).toLowerCase() === me; }); } catch (e) {}
+    if (!mine && !titleHasName_(title, names)) return;
+    var vac = classifyVacation(title, names), d, last;
+    if (ev.isAllDayEvent()) {
+      d = Utilities.formatDate(ev.getAllDayStartDate(), CONFIG.TZ, 'yyyy-MM-dd');
+      last = addDays(Utilities.formatDate(ev.getAllDayEndDate(), CONFIG.TZ, 'yyyy-MM-dd'), -1);
+    } else d = last = Utilities.formatDate(ev.getStartTime(), CONFIG.TZ, 'yyyy-MM-dd');
+    for (; d <= last; d = addDays(d, 1)) if (d >= monday && d <= sunday) res[d] = mergeVacation_(res[d], vac);
+  });
+  return res;
+}
 
 function clockMin_(date) {
   var hm = Utilities.formatDate(date, CONFIG.TZ, 'HH:mm').split(':');
@@ -1052,7 +1209,7 @@ function saveState_(monday, state) {
 function processWeek_(cal, monday, today, mode, startMin, extra) {
   extra = extra || {};
   var week = loadWeek_(cal, monday, extra.virtual);
-  var result = computeWeek(week, { today: today, mode: mode, startMin: startMin, state: loadState_(monday),
+  var result = computeWeek(week, { today: today, mode: mode, startMin: startMin, state: loadState_(monday), vacation: loadVacation_(monday),
                                    lunchSource: extra.lunchSource || null, nowMin: clockMin_(new Date()) });
   var summary = [];
   for (var i = 0; i < result.days.length; i++) {
@@ -1149,7 +1306,7 @@ function scanDayEvents_(cal, from, to) {
   cal.getEvents(start, end).forEach(function (ev) {
     if (!ev.isAllDayEvent()) return;
     var t = ev.getTitle();
-    if (t.indexOf(CONFIG.TITLE_PREFIX) !== 0 || !(parseTitle(t) || t === newDayTitle_())) return;
+    if (!isDayTitle_(t) || !(parseTitle(t) || t === newDayTitle_() || VAC_PREFIX_RE_.test(t))) return;
     res.dates[Utilities.formatDate(ev.getAllDayStartDate(), CONFIG.TZ, 'yyyy-MM-dd')] = true;
     if (ev.isRecurringEvent()) res.series = true;
   });
@@ -1234,7 +1391,7 @@ function testRun() {
   if (errors.length) { Logger.log(errors.join('\n')); return; }
   Logger.log(JSON.stringify(describeConfig(), null, 2));
   var cal = CalendarApp.getDefaultCalendar(), today = today_(), monday = mondayOf(today);
-  var res = computeWeek(loadWeek_(cal, monday), { today: today, mode: 'recalc', state: loadState_(monday) });
+  var res = computeWeek(loadWeek_(cal, monday), { today: today, mode: 'recalc', state: loadState_(monday), vacation: loadVacation_(monday) });
   res.days.forEach(function (d) { Logger.log(d.date + ' | ' + d.title + ' | ' + d.info + (d.changed || d.lunchTarget !== null ? ' | würde geändert' : '')); });
 }
 
@@ -1242,5 +1399,5 @@ if (typeof module !== 'undefined') {
   module.exports = { CONFIG: CONFIG, applySettings: applySettings, normalizeSettings: normalizeSettings,
     describeConfig: describeConfig, describeLunchAt: describeLunchAt_, defaultWeekSoll: defaultWeekSoll, fmtHM: fmtHM, fmtClock: fmtClock, parseDur: parseDur, roundDownGrid: roundDownGrid,
     parseTitle: parseTitle, parseDescription: parseDescription, renderDescription: renderDescription,
-    resolveSoll: resolveSoll, countsAsLastEvent: countsAsLastEvent, pickPause: pickPause, forcePause: forcePause_, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
+    resolveSoll: resolveSoll, classifyVacation: classifyVacation, titleHasName: titleHasName_, vacNames: vacNames_, countsAsLastEvent: countsAsLastEvent, pickPause: pickPause, forcePause: forcePause_, computeWeek: computeWeek, mondayOf: mondayOf, addDays: addDays };
 }
