@@ -104,6 +104,7 @@ Gleiche Logik wie beim Ende im Titel:
 | `Pause: %60 min` | Vom Skript berechnet, wird bei jedem Lauf neu gerechnet (z. B. 0, wenn der Tag vor der Mittagspause endet). |
 | `Pause: 30 min` | Von Hand gesetzt: Wert geändert oder `%` entfernt. Bleibt stehen, der Mittagspausentermin wird auf die Dauer angepasst. |
 | `Pause: *30 min` | Immer fest. |
+| `Pause: 35 + 10 min` | Mehrere Pausen: Die Summe zählt, das Skript schreibt `Pause: 35 + 10 = 45 min`. Gilt als von Hand gesetzt, der Mittagspausentermin wird auf 45 min angepasst. Auch `*35 + 10` und Einheiten wie `30 min + 1:15 h`. |
 
 - Zurück zur Berechnung: `%` wieder davor schreiben.
 - Ist-Tage zeigen kein `%`, eine berechnete Pause wird dort trotzdem weiter berechnet.

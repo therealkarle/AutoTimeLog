@@ -483,7 +483,8 @@ function parseDescription(desc) {
     var L = lines[i], m;
     if ((m = L.match(/^\s*Pause:\s*([%*]?)\s*(.*)$/i))) {
       r.structured = true; pauseIdx = i; r.pauseMark = m[1];
-      r.pause = parseDur(m[2].replace(/\s*min\s*$/i, ''), 'min');
+      var ps = parsePauseSum_(m[2]);
+      r.pause = ps.total; r.pauseParts = ps.parts;
     }
     else if ((m = L.match(/^\s*Abzug:\s*(.*)$/i))) { abzugIdx = i; r.abzug = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
     else if ((m = L.match(/^\s*Zusatz:\s*(.*)$/i))) { zusatzIdx = i; r.zusatz = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
@@ -549,10 +550,39 @@ function renderBound_(v, b) {
   return fmtHM(v) + (b.min !== null ? '>' + fmtHM(b.min) : '') + (b.max !== null ? '<' + fmtHM(b.max) : '');
 }
 
+/**
+ * Pausenwert lesen, auch als Summe mehrerer Pausen: "35 + 10 min", "35 + 10 = 45 min", "30 min + 1:15 h".
+ * Ein "= Ergebnis" am Ende wird ignoriert (das Skript rechnet selbst).
+ * → {total: Minuten|null, parts: [Minuten] (nur bei mindestens zwei Teilen, sonst null)}
+ */
+function parsePauseSum_(s) {
+  s = String(s || '').replace(/=.*$/, '');
+  var segs = s.split('+'), parts = [], total = 0;
+  if (segs.length < 2) return { total: parseDur(s.replace(/\s*min\s*$/i, ''), 'min'), parts: null };
+  for (var i = 0; i < segs.length; i++) {
+    var v = parseDur(segs[i].replace(/\s*min\s*$/i, ''), 'min');
+    if (v === null) return { total: null, parts: null };
+    parts.push(v); total += v;
+  }
+  return { total: total, parts: parts };
+}
+
+/** Pause als Text: mehrere Teile als Rechnung "35 + 10 = 45", sonst nur der Wert. */
+function renderPause_(f) {
+  if (f.pause === null) return '';
+  var mark = f.pauseMark || '';
+  if (f.pauseParts && f.pauseParts.length > 1 && mark !== '%') {
+    var sum = 0;
+    for (var i = 0; i < f.pauseParts.length; i++) sum += f.pauseParts[i];
+    if (sum === f.pause) return mark + f.pauseParts.join(' + ') + ' = ' + f.pause;
+  }
+  return mark + f.pause;
+}
+
 function renderDescription(f) {
   var woche = (f.woche === null || f.woche === undefined ? '' : fmtHM(f.woche)) + ' / ' + fmtHM(f.soll) + ' h';
   var out = [
-    'Pause: ' + (f.pause === null ? '' : (f.pauseMark || '') + f.pause) + ' min',
+    'Pause: ' + renderPause_(f) + ' min',
     'Netto: ' + (f.netto === null ? '' : renderBound_(f.netto, f.nettoB)) + ' h',
     'Woche: ' + woche,
     'Rest: ' + (f.rest === null || f.rest === undefined ? '' : renderBound_(f.rest, f.restB)) + ' h',
@@ -763,7 +793,7 @@ function computeWeek(days, opts) {
   var cum = 0, out = [], written = {}, pauses = {}, marked = {};
   for (var n = 0; n < items.length; n++) {
     var it = items[n], x = it.x, soll = it.soll;
-    var f = { pause: x.p.pause, netto: null, woche: null, rest: null, soll: soll,
+    var f = { pause: x.p.pause, pauseParts: x.p.pauseParts, netto: null, woche: null, rest: null, soll: soll,
               abzug: it.abzug, zusatz: it.zusatz, notes: x.p.notes };
     var title = x.title, info = '';
 

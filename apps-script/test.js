@@ -589,6 +589,28 @@ eq('Halbtags: stabil', V2.days.map(d => d.changed), [false, false, false, false,
 V2 = A.computeWeek(V.days.map(d => ({ date: d.date, title: d.title, desc: d.desc })), { today: '2026-12-08', mode: 'recalc', state: V.state, vacation: {} });
 eq('Halbtags gestrichen', V2.days[3].title, 'Florian 07:00 - %16:00');
 
+
+// Mehrere Pausen: "Pause: 35 + 10 min" → 45, Ausgabe "35 + 10 = 45"
+eq('Pausensumme parse', A.parseDescription('Pause: 35 + 10 min\nNetto: h').pause, 45);
+eq('Pausensumme mit Ergebnis', A.parseDescription('Pause: 35 + 10 = 45 min').pause, 45);
+eq('Pausensumme Einheiten', A.parseDescription('Pause: 30 min + 1:15 h').pause, 105);
+eq('Pausensumme dreifach', A.parseDescription('Pause: 20 + 10 + 5').pause, 35);
+eq('Pausensumme ungültig', A.parseDescription('Pause: 35 + x min').pause, null);
+const PS = { Name: 'Florian', Arbeitstage: { Mo: '8:00', Di: '8:00', Mi: '8:00', Do: '8:00', Fr: '8:00' }, Pause: 60, PauseAbTagessoll: '4:00', Mittagspausentermin: 'Mittagspause' };
+A.applySettings(PS);
+const psw = [
+  { date: '2026-12-07', title: 'Florian 07:00 - 16:00', desc: TEMPLATE.replace('Pause: 60 min', 'Pause: 35 + 10 min') },
+  { date: '2026-12-08', title: 'Florian 07:00 - 16:00', desc: TEMPLATE, seriesTitle: SER },
+  { date: '2026-12-09', title: 'Florian 07:00 - 16:00', desc: TEMPLATE, seriesTitle: SER },
+  { date: '2026-12-10', title: 'Florian 07:00 - 16:00', desc: TEMPLATE, seriesTitle: SER },
+  { date: '2026-12-11', title: 'Florian 07:00 - 16:00', desc: TEMPLATE, seriesTitle: SER },
+];
+let PR = A.computeWeek(psw, { today: '2026-12-08', mode: 'recalc', state: null });
+eq('Pausensumme Ausgabe', PR.days[0].desc.split('\n')[0], 'Pause: 35 + 10 = 45 min');
+eq('Pausensumme Netto', A.fmtHM(PR.days[0].netto), '8:15');
+let PR2 = A.computeWeek(PR.days.map(d => ({ date: d.date, title: d.title, desc: d.desc, seriesTitle: SER })), { today: '2026-12-08', mode: 'recalc', state: PR.state });
+eq('Pausensumme stabil', PR2.days[0].desc.split('\n')[0], 'Pause: 35 + 10 = 45 min');
+
 // Wochensoll explizit (z. B. 38,5 h bei 5 × 8 h Plan)
 A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
 eq('Wochensoll explizit', A.fmtHM(A.defaultWeekSoll()), '38:30');
