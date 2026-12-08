@@ -1,4 +1,4 @@
-# AutoTiming
+﻿# AutoTiming
 
 **Automatische Arbeitszeiterfassung im eigenen Google Kalender, für Windows und macOS.**
 
@@ -181,11 +181,14 @@ Alle Werkzeuge liegen im Installationsordner, auf dem Mac als `.command` mit gle
 | `Termine-Planen.bat` | Künftige Tagestermine als Serie anlegen und durchrechnen |
 | `Kalender-Aktualisieren.bat` | Laufende Woche sofort neu berechnen, optional Datum für eine andere Woche |
 | `Einrichten-Aktualisierung.bat` | Tägliche Neuberechnung zu festen Uhrzeiten einrichten, ändern oder mit `-` entfernen |
+| `Future-Aktualisieren.bat` | Alle Tagestermine der nächsten 52 Wochen neu berechnen; `-Einrichten` legt die wöchentliche Aufgabe an (nur Windows) |
 | `Abgleich-Mittagspause.bat` | Pause künftiger Tage zwischen Tagestermin und Mittagspausentermin abgleichen |
 | `Upgrade-AutoTiming.bat` | Neueste Version sofort installieren, `-Force` installiert erneut (Reparatur) |
 | `Deinstallieren.bat` | AutoTiming vollständig vom Rechner entfernen, siehe [Deinstallation](#deinstallation) |
 
 **Tagestermine planen:** Gibt es noch keine Serie, legt `Termine-Planen` ab morgen eine ganztägige Serie `Name 08:00 - auto` an allen Arbeitstagen an, ohne Enddatum. Tage mit vorhandenem Tagestermin bleiben ausgenommen. Danach werden die gewählten Wochen durchgerechnet; die Vorschau zeigt jeden Tag mit „neu (Serie)“ oder „wird angepasst“. Ändert sich später das Arbeitszeitmodell (z. B. Freitag frei), die Serie im Kalender kürzen und `Termine-Planen` erneut ausführen.
+
+**Zukunft aktualisieren:** `Future-Aktualisieren` rechnet Woche für Woche ab der laufenden Woche bis zu 53 Wochen durch (Standard 52), genau wie `Kalender-Aktualisieren` für eine einzelne Woche. Es passt nur vorhandene Tagestermine an (Ende, Netto, Woche, Rest, Pause) und legt keine an. Die Aufgabe `AutoTiming-Zukunft` läuft einmal pro Woche (Standard montags 11:00), ein verpasster Lauf wird beim nächsten Einschalten nachgeholt. Ergebnis im Log mit `[Zukunft]`. Sinnvoll nach Änderungen am Arbeitszeitmodell, an Urlaub oder Feiertagen weit im Voraus.
 
 **Mittagspause abgleichen:** Abfrage der maßgeblichen Quelle (1 = Mittagspausentermin überschreibt `Pause:`, 2 = `Pause:` im Tagestermin passt den Mittagspausentermin an, 3 = neuere Änderung gilt) und der Wochenzahl. Angepasst werden nur Tage ab morgen, die bereits einen Tagestermin haben.
 
@@ -193,6 +196,8 @@ Alle Werkzeuge liegen im Installationsordner, auf dem Mac als `.command` mit gle
 ```powershell
 Termine-Planen.ps1 -Wochen 12 -Beginn 07:30 -Ja          # -OhneSerie: nur anpassen
 Einrichten-Aktualisierung.ps1 -Zeiten "09:00,17:00"      # -Entfernen
+Future-Aktualisieren.ps1 -Wochen 52                      # einmalig, ohne Rückfrage
+Future-Aktualisieren.ps1 -Einrichten -Tag Mo -Uhrzeit 11:00   # wöchentlich; -Entfernen
 Abgleich-Mittagspause.ps1 -Quelle Mittagspause -Wochen 8 -Ja
 ```
 Auf dem Mac dieselben Parameter in Kleinschreibung mit `--`, z. B. `run.sh plan --wochen 12 --beginn 07:30 --ja`, `run.sh aktualisierung --zeiten "09:00,17:00"`.

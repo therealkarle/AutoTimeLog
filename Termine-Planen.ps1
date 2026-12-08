@@ -41,6 +41,8 @@ Write-Host ''
 Write-Host 'Künftige Tagestermine einrichten' -ForegroundColor Cyan
 
 $defBeginn = if ($config.PlanStart) { $config.PlanStart } else { '08:00' }
+# Arbeitsbeginn braucht nur eine neue Serie; mit -OhneSerie oder -Ja gilt der gespeicherte Wert ohne Rückfrage
+if (-not $Beginn -and ($OhneSerie -or $Ja)) { $Beginn = $defBeginn }
 if (-not $Beginn) {
     do { $Beginn = (Read-Host "Üblicher Arbeitsbeginn für die Planung (hh:mm) [$defBeginn]").Trim(); if ($Beginn -eq '') { $Beginn = $defBeginn } }
     until ($Beginn -match '^([01]?\d|2[0-3]):[0-5]\d$')

@@ -2,7 +2,7 @@
 .SYNOPSIS
   Entfernt AutoTiming vollständig von diesem Rechner (Doppelklick: Deinstallieren.bat).
 .DESCRIPTION
-  Entfernt die geplanten Aufgaben (AutoTiming, AutoTiming-Aktualisierung), die Desktopverknüpfung,
+  Entfernt die geplanten Aufgaben (AutoTiming, AutoTiming-Aktualisierung, AutoTiming-Zukunft), die Desktopverknüpfung,
   den Installationsordner %LOCALAPPDATA%\AutoTiming (Einstellungen, Token, Log, Node.js, clasp)
   und auf Wunsch die clasp-Anmeldung %USERPROFILE%\.clasprc.json.
   Apps-Script-Projekt und Kalendertermine im Google-Konto bleiben unberührt; das Skript öffnet auf

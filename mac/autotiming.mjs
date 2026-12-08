@@ -534,6 +534,8 @@ async function cmdPlan(o) {
   say('Künftige Tagestermine einrichten', 'cyan');
   let beginn = typeof o.beginn === 'string' ? o.beginn : '';
   const defBeginn = cfg.PlanStart || '08:00';
+  // Arbeitsbeginn braucht nur eine neue Serie; mit --ohne-serie oder --ja gilt der gespeicherte Wert ohne Rückfrage
+  if (!beginn && (o['ohne-serie'] || o.ja)) beginn = defBeginn;
   while (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(beginn)) { beginn = await ask(`Üblicher Arbeitsbeginn für die Planung (hh:mm) [${defBeginn}]`); if (!beginn) beginn = defBeginn; }
   let wochen = Number(o.wochen) || 0;
   while (!(wochen >= 1 && wochen <= 26)) { const w = await ask('Wie viele Wochen ab dieser Woche durchrechnen? [8]'); wochen = w === '' ? 8 : (/^\d{1,2}$/.test(w) ? Number(w) : 0); }

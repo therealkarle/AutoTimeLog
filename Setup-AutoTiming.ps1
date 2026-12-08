@@ -180,6 +180,14 @@ if (-not (Get-ScheduledTask -TaskName 'AutoTiming-Aktualisierung' -ErrorAction S
     }
 }
 
+if (-not (Get-ScheduledTask -TaskName 'AutoTiming-Zukunft' -ErrorAction SilentlyContinue)) {
+    Write-Host ''
+    $a = (Read-Host 'Einmal pro Woche alle Tagestermine der nächsten 52 Wochen neu berechnen (montags 11:00)? (j/n) [j]').Trim()
+    if ($a -eq '' -or $a -match '^[jJ]') {
+        & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $updDir 'Future-Aktualisieren.ps1') -Einrichten
+    }
+}
+
 Write-Host ''
 Write-Host 'Fertig. AutoTiming läuft ab dem nächsten Anmelden, Entsperren oder Aufwachen.' -ForegroundColor Green
 Write-Host "Test sofort: $AtDataDir\Start-AutoTiming.ps1 -Trigger Test -Force"
