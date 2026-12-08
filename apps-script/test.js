@@ -467,6 +467,7 @@ const TW = (frTitle, nowMin) => A.computeWeek(tw(frTitle), { today: '2026-11-27'
 eq('Heute vor Ende: Ende neu (Rest 4:35, keine Pause)', TW('Florian 06:45 - 12:20', T(9, 0)).title, 'Florian 06:45 - %11:20');
 eq('Heute vor Ende: Rest 0', A.fmtHM(TW('Florian 06:45 - 12:20', T(9, 0)).rest), '0:00');
 eq('Heute nach Ende: Ist bleibt', TW('Florian 06:45 - 12:20', T(12, 30)).title, 'Florian 06:45 - 12:20');
+eq('Heute nach Ende: % bleibt bis zum nächsten Tag', TW('Florian 06:45 - %12:20', T(12, 30)).title, 'Florian 06:45 - %12:20');
 eq('Heute mit Stern: Ende bleibt', TW('Florian 06:45 - *12:20', T(9, 0)).title, 'Florian 06:45 - *12:20');
 eq('Heute ohne Uhrzeit (Test/alt): Ist bleibt', TW('Florian 06:45 - 12:20', undefined).title, 'Florian 06:45 - 12:20');
 A.applySettings(FLORIAN);

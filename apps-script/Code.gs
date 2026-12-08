@@ -38,7 +38,7 @@
  * den Rest bis zum Wochensoll (bei 0 wird der Tag davor gekürzt). Berechnete Enden schreibt das Skript
  * mit "%" ("Name 07:00 - %16:00") und rechnet nur diese neu. Ein Ende ohne "%" hat ein Mensch gesetzt und
  * bleibt stehen (sobald der Tag einmal mit "%" geschrieben wurde, Stand "marked"), ebenso mit "*".
- * Zählt der Tag als Ist, entfällt das "%". "*" vor dem Start ("Name *07:30-…") hält den Start
+ * Zählt der Tag als Ist, entfällt das "%" erst am Folgetag (heute bleibt es stehen). "*" vor dem Start ("Name *07:30-…") hält den Start
  * auch beim PC-Start fest. ">" bzw. "<" vor einer Uhrzeit setzt ein frühestes bzw. spätestes Ende/Start
  * ("Name 06:45-<12:20"); greift die Grenze nicht, steht sie hinter der berechneten Zeit ("11:45<12:20").
  * Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
@@ -790,6 +790,8 @@ function computeWeek(days, opts) {
   }
 
   // 3) Ausgabe
+  // heutiger Ist-Tag (Ende erreicht): berechnetes Ende behält sein "%" bis zum nächsten Tag
+  function keepPct(x) { return x.date === opts.today && !!x.t && !!x.t.autoEnd; }
   var cum = 0, out = [], written = {}, pauses = {}, marked = {};
   for (var n = 0; n < items.length; n++) {
     var it = items[n], x = it.x, soll = it.soll;
@@ -820,7 +822,8 @@ function computeWeek(days, opts) {
       f.pause = a.pause; f.netto = a.netto;
       cum += f.netto;
       f.woche = cum; f.rest = soll - cum;
-      title = renderTitle(x.t.start, x.t.end, x.t, false, x.vac);
+      // heute bleibt das "%" stehen (Tag noch nicht abgeschlossen), es entfällt erst an einem späteren Tag
+      title = renderTitle(x.t.start, x.t.end, x.t, keepPct(x), x.vac);
       info = (x.vac && !x.vac.half ? 'Urlaub mit Stunden, ' : '') + 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
     } else if (it.kind === 'vacation') {
       // ganztägiger Urlaub ohne Uhrzeiten: Tagessoll 0, es zählen nur Zusatz und Abzug
