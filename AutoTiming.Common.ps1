@@ -43,6 +43,22 @@ function Format-AtError($res) {
     return [string]$res.error
 }
 
+<#
+  Aufgabenaktion für geplante Läufe ohne sichtbares Fenster. powershell.exe ist eine Konsolenanwendung:
+  Selbst mit -WindowStyle Hidden blendet die Aufgabenplanung das Fenster kurz ein (unter Windows 11
+  mit Windows Terminal als Standard auch dauerhaft). conhost.exe --headless startet die Konsole ohne Fenster.
+  Ohne conhost.exe (sehr altes Windows 10) bleibt es beim bisherigen Aufruf.
+#>
+function New-AtTaskAction([string]$ScriptPath, [string]$ScriptArguments, [string]$WorkingDirectory) {
+    $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $conhost = "$env:WINDIR\System32\conhost.exe"
+    $psArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`" $ScriptArguments"
+    if (Test-Path $conhost) {
+        return New-ScheduledTaskAction -Execute $conhost -Argument "--headless `"$ps`" $psArgs" -WorkingDirectory $WorkingDirectory
+    }
+    New-ScheduledTaskAction -Execute $ps -Argument $psArgs -WorkingDirectory $WorkingDirectory
+}
+
 <# Installierte Version (Datei VERSION), 0.0.0 wenn unbekannt. #>
 function Get-AtVersion([string]$dir = $PSScriptRoot) {
     $f = Join-Path $dir 'VERSION'

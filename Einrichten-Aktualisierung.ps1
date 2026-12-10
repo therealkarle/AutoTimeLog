@@ -110,9 +110,7 @@ $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 
 $triggers = foreach ($t in $times) { New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($t, 'HH:mm', $null)) }
-$action = New-ScheduledTaskAction -Execute $ps `
-    -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`" -Geplant" `
-    -WorkingDirectory $installDir
+$action = New-AtTaskAction $script '-Geplant' $installDir
 # StartWhenAvailable: verpasste Zeitpunkte (PC aus, Standby) werden nachgeholt
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)

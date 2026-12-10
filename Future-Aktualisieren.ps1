@@ -77,9 +77,7 @@ if ($Einrichten) {
     $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $dow -At ([datetime]::ParseExact($Uhrzeit.PadLeft(5, '0'), 'HH:mm', $null))
-    $action = New-ScheduledTaskAction -Execute $ps `
-        -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`" -Geplant" `
-        -WorkingDirectory $installDir
+    $action = New-AtTaskAction $script '-Geplant' $installDir
     # StartWhenAvailable: verpasster Lauf (PC aus) wird beim nächsten Einschalten nachgeholt
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
