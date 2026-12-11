@@ -29,7 +29,8 @@
  * die Dauer des Mittagspausentermins angepasst (Beginn bleibt, Ende verschiebt sich).
  * Wurden seit dem letzten Lauf beide geändert, gilt die neuere Änderung (getLastUpdated).
  * Mit PauseUm ("12:00" oder "termin" = Beginn des Mittagspausentermins) entscheidet statt des
- * Tagessolls die Uhrzeit: Endet der Tag vor der Mittagspause, gibt es keine Pause.
+ * Tagessolls die Uhrzeit: Endet der Tag vor der Mittagspause, gibt es keine Pause. Bleibt nach der
+ * Pause weniger Arbeitszeit als MindestzeitNachPause (Standard 30 min, 0 = aus), entfällt sie ebenfalls.
  * Die Pause folgt derselben Logik wie das Ende: berechnet steht sie an geplanten und freien Tagen
  * mit "%" ("Pause: %60 min") und wird neu gerechnet. Ohne "%" (Wert geändert oder "%" entfernt) gilt
  * sie als von Hand gesetzt und bleibt stehen, mit "*" immer. Ist-Tage zeigen kein "%".
@@ -84,6 +85,7 @@ var DEFAULTS = {
   LUNCH_MIN_TAGSOLL: 6 * 60,               // ab diesem Tagessoll gibt es Pause (vgl. § 4 ArbZG)
   LUNCH_AT: null,                          // feste Uhrzeit der Mittagspause (Minuten), null = Stundenregel
   LUNCH_AT_EVENT: false,                   // true = Beginn des Mittagspausentermins als Uhrzeit (sonst LUNCH_AT)
+  LUNCH_MIN_AFTER: 30,                     // Uhrzeitregel: bleiben nach der Pause weniger Minuten Arbeit, entfällt die Pause (0 = aus)
   GRID: [0, 10, 15, 20, 30, 40, 45, 50],   // erlaubte Minuten beim Abrunden der Startzeit
   AUTO_CREATE: true,                       // fehlenden Tagestermin an Arbeitstagen anlegen
   END_AFTER_EVENTS: true,                  // berechnetes Ende nie vor dem Ende des letzten Termins des Tages
@@ -125,7 +127,7 @@ function lunchRe_(name, anywhere) {
 
 /**
  * Einstellungen aus der config.json prüfen und in CONFIG-Felder übersetzen.
- *   {Name, Arbeitstage:{Mo:"8:00",…,So:0}, Wochensoll, Pause, PauseAbTagessoll, PauseUm,
+ *   {Name, Arbeitstage:{Mo:"8:00",…,So:0}, Wochensoll, Pause, PauseAbTagessoll, PauseUm, MindestzeitNachPause,
  *    Mittagspausentermin, MittagspauseImTitel, Rundung, TermineAnlegen, Zeitzone}
  * → {cfg:{…}, errors:[…]}
  */
@@ -170,6 +172,11 @@ function normalizeSettings(s) {
       if (mu && parseInt(mu[1], 10) < 24 && parseInt(mu[2], 10) < 60) cfg.LUNCH_AT = parseInt(mu[1], 10) * 60 + parseInt(mu[2], 10);
       else errors.push('PauseUm ungültig (z. B. 12:00, termin oder termin 12:00): ' + s.PauseUm);
     }
+  }
+  // MindestzeitNachPause: weniger Arbeit als diese Minuten nach der Pause = keine Pause (nur mit PauseUm), 0 = aus
+  if (s.MindestzeitNachPause !== undefined && s.MindestzeitNachPause !== null && String(s.MindestzeitNachPause).trim() !== '') {
+    cfg.LUNCH_MIN_AFTER = parseDur(String(s.MindestzeitNachPause), 'min');
+    if (cfg.LUNCH_MIN_AFTER === null || cfg.LUNCH_MIN_AFTER < 0 || cfg.LUNCH_MIN_AFTER > 240) errors.push('MindestzeitNachPause ungültig: ' + s.MindestzeitNachPause);
   }
   cfg.LUNCH_NAME = s.Mittagspausentermin !== undefined ? String(s.Mittagspausentermin || '').trim() : DEFAULTS.LUNCH_NAME;
   cfg.LUNCH_ANYWHERE = DEFAULTS.LUNCH_ANYWHERE;
@@ -248,9 +255,10 @@ function describeConfig() {
 /** Wann es Pause gibt, als Text. */
 function describeLunchAt_() {
   var hours = 'ab ' + fmtHM(CONFIG.LUNCH_MIN_TAGSOLL) + ' h Tagessoll';
+  var rest = CONFIG.LUNCH_MIN_AFTER > 0 ? ', unter ' + CONFIG.LUNCH_MIN_AFTER + ' min Arbeit danach auch keine' : '';
   if (CONFIG.LUNCH_AT_EVENT) return 'ab Beginn des Mittagspausentermins, ohne Termin ' +
-    (CONFIG.LUNCH_AT !== null ? 'ab ' + fmtClock(CONFIG.LUNCH_AT) : hours) + ' (Ende davor = keine Pause)';
-  if (CONFIG.LUNCH_AT !== null) return 'ab ' + fmtClock(CONFIG.LUNCH_AT) + ' (Ende davor = keine Pause)';
+    (CONFIG.LUNCH_AT !== null ? 'ab ' + fmtClock(CONFIG.LUNCH_AT) : hours) + ' (Ende davor = keine Pause' + rest + ')';
+  if (CONFIG.LUNCH_AT !== null) return 'ab ' + fmtClock(CONFIG.LUNCH_AT) + ' (Ende davor = keine Pause' + rest + ')';
   return hours;
 }
 
@@ -1014,7 +1022,11 @@ function formPause_(it) {
 /** Pause nach Uhrzeitregel: der Teil der Mittagspause [lunchAt, lunchAt + Dauer], der in Start–Ende liegt. */
 function windowPause_(it, start, end) {
   var ov = Math.min(end, it.lunchAt + it.base) - Math.max(start, it.lunchAt);
-  return Math.max(0, Math.min(it.base, ov));
+  var pause = Math.max(0, Math.min(it.base, ov));
+  // Bleibt nach der Pause weniger als die Mindestzeit, lohnt sie nicht: keine Pause
+  if (pause > 0 && CONFIG.LUNCH_MIN_AFTER > 0 &&
+      end - Math.max(start, it.lunchAt + it.base) < CONFIG.LUNCH_MIN_AFTER) return 0;
+  return pause;
 }
 
 /** Pause ohne Vorgabe aus dem Formular für einen Tag mit Start und Ende. */

@@ -9,6 +9,7 @@
     "Pause": 60,
     "PauseAbTagessoll": "6:00",
     "PauseUm": "",
+    "MindestzeitNachPause": 30,
     "Mittagspausentermin": "Mittagspause",
     "MittagspauseImTitel": "irgendwo",
     "Rundung": "0,10,15,20,30,40,45,50",

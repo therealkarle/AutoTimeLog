@@ -407,6 +407,7 @@ async function cmdInstall(o) {
     Pause: def('Einstellungen.Pause', 60),
     PauseAbTagessoll: def('Einstellungen.PauseAbTagessoll', '6:00'),
     PauseUm: String(def('Einstellungen.PauseUm', '')),
+    MindestzeitNachPause: Number(def('Einstellungen.MindestzeitNachPause', 30)),
     Mittagspausentermin: def('Einstellungen.Mittagspausentermin', 'Mittagspause'),
     MittagspauseImTitel: def('Einstellungen.MittagspauseImTitel', 'irgendwo'),
     Rundung: def('Einstellungen.Rundung', '0,10,15,20,30,40,45,50'),
@@ -463,6 +464,7 @@ async function cmdInstall(o) {
     say('  hh:mm = feste Uhrzeit, termin = Beginn des Mittagspausentermins, termin 12:00 = Termin, sonst 12:00, - = nach Tagessoll');
     const pu = await readValue('Mittagspause um', s.PauseUm || '-', /^(-|\d{1,2}:\d{2}|termin([ ,]+\d{1,2}:\d{2})?)$/, 'Beispiele: 12:00, termin, termin 12:00, -');
     s.PauseUm = pu === '-' ? '' : pu;
+    if (s.PauseUm) s.MindestzeitNachPause = Number(await readValue('Mindestarbeitszeit nach der Pause in Minuten (darunter keine Pause, 0 = aus)', s.MindestzeitNachPause, /^\d{1,3}$/, 'Minuten als Zahl, z. B. 30.'));
     if (!s.PauseUm || /^termin$/.test(s.PauseUm)) s.PauseAbTagessoll = await readValue('Pause erst ab Tagessoll von (Stunden)', s.PauseAbTagessoll, hour, 'Beispiel: 6:00');
     s.Mittagspausentermin = await readValue('Titel des Mittagspausentermins im Kalender ("-" = nicht verwenden)', s.Mittagspausentermin);
     if (s.Mittagspausentermin === '-') s.Mittagspausentermin = '';

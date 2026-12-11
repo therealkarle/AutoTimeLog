@@ -409,14 +409,27 @@ eq('Freier Tag: Rest 4 h', Z.days[3].title, 'Anna 08:00 - %12:00');
 // ---------- Pause nach Uhrzeit (PauseUm) ----------
 eq('PauseUm ungültig', A.normalizeSettings(Object.assign({}, FLORIAN, { PauseUm: 'mittags' })).errors.length, 1);
 eq('PauseUm 12:00', (A.applySettings(Object.assign({}, FLORIAN, { PauseUm: '12:00' })), A.CONFIG.LUNCH_AT), 720);
-eq('PauseUm Text', A.describeConfig().pause, '60 min ab 12:00 (Ende davor = keine Pause)');
+eq('PauseUm Text', A.describeConfig().pause, '60 min ab 12:00 (Ende davor = keine Pause, unter 30 min Arbeit danach auch keine)');
+eq('MindestzeitNachPause Standard', A.CONFIG.LUNCH_MIN_AFTER, 30);
+eq('MindestzeitNachPause ungültig', A.normalizeSettings(Object.assign({}, FLORIAN, { MindestzeitNachPause: 'bald' })).errors.length, 1);
+eq('MindestzeitNachPause 45', A.normalizeSettings(Object.assign({}, FLORIAN, { MindestzeitNachPause: '45' })).cfg.LUNCH_MIN_AFTER, 45);
 // Do spätestens 11:30 → Ende vor 12:00, keine Pause (Stundenregel hätte 60 min abgezogen)
 P = A.computeWeek(bw('Florian 07:00 - <11:30', 'Florian 07:00 - 16:00'), { today: '2026-12-23', mode: 'recalc', state: null });
 eq('PauseUm: Ende vor 12:00 ohne Pause', [P.days[3].pause, A.fmtHM(P.days[3].netto)], [0, '4:30']);
 eq('PauseUm: Fr gleicht aus', P.days[4].title, 'Florian 07:00 - %19:30');
-// Ende mitten in der Pause: nur der Teil bis zum Ende zählt
+// Ende mitten in der Pause: nach der Pause bleibt keine Arbeitszeit → mit Mindestzeit keine Pause
 P = A.computeWeek(bw('Florian 07:00 - <12:30', 'Florian 07:00 - 16:00'), { today: '2026-12-23', mode: 'recalc', state: null });
-eq('PauseUm: Ende 12:30 → 30 min Pause', P.days[3].pause, 30);
+eq('PauseUm: Ende 12:30 → keine Pause (Mindestzeit)', P.days[3].pause, 0);
+// Mindestzeit 0 = aus: nur der Teil bis zum Ende zählt
+A.applySettings(Object.assign({}, FLORIAN, { PauseUm: '12:00', MindestzeitNachPause: 0 }));
+P = A.computeWeek(bw('Florian 07:00 - <12:30', 'Florian 07:00 - 16:00'), { today: '2026-12-23', mode: 'recalc', state: null });
+eq('PauseUm: Mindestzeit 0, Ende 12:30 → 30 min Pause', P.days[3].pause, 30);
+// Mindestzeit 30: Ende 13:20 (20 min nach der Pause) ohne, 13:30 mit Pause
+A.applySettings(Object.assign({}, FLORIAN, { PauseUm: '12:00' }));
+P = A.computeWeek(bw('Florian 07:00 - <13:20', 'Florian 07:00 - 16:00'), { today: '2026-12-23', mode: 'recalc', state: null });
+eq('PauseUm: 20 min nach der Pause → keine Pause', P.days[3].pause, 0);
+P = A.computeWeek(bw('Florian 07:00 - <13:30', 'Florian 07:00 - 16:00'), { today: '2026-12-23', mode: 'recalc', state: null });
+eq('PauseUm: 30 min nach der Pause → Pause', P.days[3].pause, 60);
 // Normaler Tag bleibt unverändert
 P = A.computeWeek(bw('Florian 07:00 - 16:00', 'Florian 07:00 - 16:00'), { today: '2026-12-23', mode: 'recalc', state: null });
 eq('PauseUm: normaler Tag', [P.days[3].title, P.days[3].pause], ['Florian 07:00 - %16:00', 60]);
@@ -430,10 +443,16 @@ P = A.computeWeek([day('2026-12-21', 'Florian 07:00 - 11:30', { desc: TEMPLATE.r
   { today: '2026-12-22', mode: 'recalc', state: stEarly });
 eq('PauseUm: Formularpause gilt', P.days[0].pause, 15);
 // Halbtag geplant: 4 h ab 07:00 enden um 11:00 ohne Pause, ab 09:00 mit Pause
-const half = st => A.computeWeek(bw('Florian 00:00 - 00:00', 'x').slice(0, 4).map(d => ({ ...d, desc: TEMPLATE.replace('40:00', '28:00') })), { today: '2026-12-24', mode: 'start', startMin: st, state: null }).days[3];
+const half = (st, week = '28:00') => A.computeWeek(bw('Florian 00:00 - 00:00', 'x').slice(0, 4).map(d => ({ ...d, desc: TEMPLATE.replace('40:00', week) })), { today: '2026-12-24', mode: 'start', startMin: st, state: null }).days[3];
 A.applySettings(Object.assign({}, FLORIAN, { PauseUm: '12:00', Arbeitstage: { Mo: 8, Di: 8, Mi: 8, Do: '4:00', Fr: 0 } }));
 eq('PauseUm: Halbtag 07:00 ohne Pause', half(T(7, 0)).title, 'Florian 07:00 - %11:00');
 eq('PauseUm: Halbtag 09:00 mit Pause', half(T(9, 0)).title, 'Florian 09:00 - %14:00');
+// Plantag: Start 07:00, Soll 5:10 → Ende ohne Pause 12:10 (10 min nach 12:00) → keine Pause
+A.applySettings(Object.assign({}, FLORIAN, { PauseUm: '12:00', Arbeitstage: { Mo: 8, Di: 8, Mi: 8, Do: '5:10', Fr: 0 } }));
+eq('PauseUm: Plantag knapp nach 12:00 ohne Pause', half(T(7, 0), '29:10').title, 'Florian 07:00 - %12:10');
+// Soll 5:40 → Ende ohne Pause 12:40 (40 min nach 12:00 ≥ 30) → Pause, Ende 13:40
+A.applySettings(Object.assign({}, FLORIAN, { PauseUm: '12:00', Arbeitstage: { Mo: 8, Di: 8, Mi: 8, Do: '5:40', Fr: 0 } }));
+eq('PauseUm: Plantag 5:40 mit Pause', half(T(7, 0), '29:40').title, 'Florian 07:00 - %13:40');
 // Uhrzeit aus dem Mittagspausentermin (Beginn 13:00, 30 min)
 A.applySettings(Object.assign({}, FLORIAN, { PauseUm: 'termin' }));
 const withLunch = (doT, extra) => bw(doT, 'Florian 07:00 - 16:00').map((d, i) => i === 3 ? { ...d, ...extra } : d);

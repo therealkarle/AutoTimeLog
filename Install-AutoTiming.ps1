@@ -94,6 +94,7 @@ $s = [ordered]@{
     Pause               = Get-AtDefault 'Einstellungen.Pause' 60
     PauseAbTagessoll    = Get-AtDefault 'Einstellungen.PauseAbTagessoll' '6:00'
     PauseUm             = [string](Get-AtDefault 'Einstellungen.PauseUm' '')
+    MindestzeitNachPause = [int](Get-AtDefault 'Einstellungen.MindestzeitNachPause' 30)
     Mittagspausentermin = Get-AtDefault 'Einstellungen.Mittagspausentermin' 'Mittagspause'
     MittagspauseImTitel = Get-AtDefault 'Einstellungen.MittagspauseImTitel' 'irgendwo'
     Rundung             = Get-AtDefault 'Einstellungen.Rundung' '0,10,15,20,30,40,45,50'
@@ -159,6 +160,9 @@ if (-not $Unattended) {
     Write-Host '  hh:mm = feste Uhrzeit, termin = Beginn des Mittagspausentermins, termin 12:00 = Termin, sonst 12:00, - = nach Tagessoll'
     $pu = Read-AtValue 'Mittagspause um' $(if ($s.PauseUm) { $s.PauseUm } else { '-' }) '^(-|\d{1,2}:\d{2}|termin([ ,]+\d{1,2}:\d{2})?)$' 'Beispiele: 12:00, termin, termin 12:00, -'
     $s.PauseUm = if ($pu -eq '-') { '' } else { $pu }
+    if ($s.PauseUm) {
+        $s.MindestzeitNachPause = [int](Read-AtValue 'Mindestarbeitszeit nach der Pause in Minuten (darunter keine Pause, 0 = aus)' $s.MindestzeitNachPause '^\d{1,3}$' 'Minuten als Zahl, z. B. 30.')
+    }
     if (-not $s.PauseUm -or $s.PauseUm -match '^termin$') {
         $s.PauseAbTagessoll = Read-AtValue 'Pause erst ab Tagessoll von (Stunden)' $s.PauseAbTagessoll $hourPattern 'Beispiel: 6:00'
     }

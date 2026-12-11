@@ -92,7 +92,8 @@ Statt *Pause ab Tagessoll* kann die Uhrzeit der Mittagspause entscheiden (Einste
 
 - **Endet der Tag spätestens zu Beginn der Mittagspause, gibt es keine Pause.** Beispiel `PauseUm: 12:00`, Halbtag 4 h: Start 07:00 → Ende 11:00 ohne Pause; Start 09:00 → Ende 14:00 mit 60 min Pause.
 - Beginnt der Tag erst nach der Mittagspause, gibt es ebenfalls keine.
-- Endet der Tag mitten in der Mittagspause (z. B. `<12:30` bei Pause 12:00–13:00), zählt nur der Teil bis zum Ende (30 min).
+- **Mindestarbeitszeit nach der Pause** (Einstellung `MindestzeitNachPause`, Standard 30 min, `0` = aus): Bleibt nach der Pause weniger Arbeitszeit, entfällt die Pause. Beispiel `PauseUm: 12:00`, Pause 12:00–13:00: Ende 13:20 → keine Pause, Ende 13:30 → 60 min Pause. Endet der Tag mitten in der Pause (z. B. `<12:30`), bleibt nach der Pause keine Arbeit, also ebenfalls keine Pause. Mit `0` zählt in diesem Fall nur der Teil bis zum Ende (30 min).
+- Die Regel gilt nur mit `PauseUm`, nicht bei der Stundenregel *Pause ab Tagessoll*.
 - Die Länge der Pause bleibt wie bisher: Dauer des Mittagspausentermins, sonst *Standardpause*.
 - Gilt für geplante und vergangene Tage. Eine von Hand gesetzte `Pause` (ohne `%`) bleibt stehen; eine berechnete (`%`) entfällt, wenn der Tag vor der Mittagspause endet.
 
