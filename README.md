@@ -132,7 +132,7 @@ Rest: < 5:00 h
 - `Netto: -` macht den Tag komplett frei: sein Tagessoll fällt aus dem Wochensoll, der Titel wird `Florian 🏝️`.
 - `Rest` ohne Vorzeichen wird bei jedem Lauf neu berechnet.
 - Greift eine Grenze nicht, steht der berechnete Wert davor: `Rest: 8:00<12:00 h`. Lässt sich eine Anweisung nicht erfüllen (z. B. wegen eines von Hand gesetzten Endes oder `<` im Titel), meldet das Protokoll „nicht erreichbar“.
-- An künftigen Tagen zeigt `Rest` nur mit Anweisung einen Wert (Plan). Sobald ein Tag als Ist zählt, entfallen die Vorzeichen.
+- An künftigen Tagen zeigt `Rest` den voraussichtlichen Wert. Sobald ein Tag als Ist zählt, entfallen die Vorzeichen.
 
 #### Pause: Vorgabe, Mittagspausentermin und Abgleich
 - **Vorgabe:** Dauer des Kalendertermins „Mittagspause“ des jeweiligen Tages, ohne Termin die *Standardpause*. Jeder Tag wird einzeln gelesen, eine längere Mittagspause am Dienstag zählt also nur am Dienstag.

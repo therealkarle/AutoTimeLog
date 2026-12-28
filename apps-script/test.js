@@ -63,7 +63,7 @@ eq('Mo netto', A.fmtHM(r.days[0].netto), '8:00');
 eq('Di netto (Pause 0 aus Alttext)', A.fmtHM(r.days[1].netto), '8:00');
 eq('Mi Titel', r.days[2].title, 'Florian 07:20 - %16:20');
 eq('Mi Woche/Rest', [A.fmtHM(r.days[2].woche), A.fmtHM(r.days[2].rest)], ['24:00', '16:00']);
-eq('Do: Woche voraussichtlich am Tagesende', [A.fmtHM(r.days[3].woche), r.days[3].rest], ['32:00', null]);
+eq('Do: Woche voraussichtlich am Tagesende', [A.fmtHM(r.days[3].woche), A.fmtHM(r.days[3].rest)], ['32:00', '8:00']);
 console.log('\n--- Beschreibung Mi ---\n' + r.days[2].desc + '\n---');
 console.log('--- Beschreibung Mo (Alttext als Notiz) ---\n' + r.days[0].desc + '\n---');
 

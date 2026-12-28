@@ -8,7 +8,7 @@ Name 07:20 - %16:20
 ```
 - Start setzt das Skript beim ersten PC-Start des Tages, abgerundet auf die *Rundung* (Standard :00 :10 :15 :20 :30 :40 :45 :50).
 - Ende ist ein Vorschlag (Start + Tagessoll + Pause), erkennbar am `%`. An einem freien Tag mit Termin gilt der längste Arbeitstag als Tagessoll.
-- Künftige Arbeitstage werden bei jedem Lauf mitgeplant: Jeder Tag bekommt sein Tagessoll, der **letzte Arbeitstag der Woche (meist Freitag) bekommt den Rest bis zum Wochensoll**, auch über 8 h bei Minusstunden. Reicht der Rest nicht (Freitag 0 h, Titel z. B. `07:00 - 07:00`), wird der Tag davor gekürzt, danach der davor. Fehlt der Freitagstermin (Feiertag), gleicht der Donnerstag aus. Bei geplanten Tagen steht `Netto` als Plan und `Woche` zeigt den voraussichtlichen Wochenstand am Ende dieses Tages, `Rest` bleibt leer (außer mit Rest-Anweisung).
+- Künftige Arbeitstage werden bei jedem Lauf mitgeplant: Jeder Tag bekommt sein Tagessoll, der **letzte Arbeitstag der Woche (meist Freitag) bekommt den Rest bis zum Wochensoll**, auch über 8 h bei Minusstunden. Reicht der Rest nicht (Freitag 0 h, Titel z. B. `07:00 - 07:00`), wird der Tag davor gekürzt, danach der davor. Fehlt der Freitagstermin (Feiertag), gleicht der Donnerstag aus. Bei geplanten Tagen steht `Netto` als Plan, `Woche` und `Rest` zeigen den voraussichtlichen Stand am Ende dieses Tages.
 - Ein berechnetes Ende liegt **nie vor dem Ende des letzten Kalendertermins** des Tages (Termine mit Uhrzeit, die spätestens um *TermineBis* enden, Standard 18:00; nicht gezählt werden Mittagspause, Abwesenheiten, Arbeitsort-Einträge, abgesagte und über Mitternacht laufende Termine). Die dadurch längere Zeit wird an den übrigen geplanten Tagen abgezogen. Abschaltbar mit *EndeNachTerminen* = nein.
 - Ein berechnetes Ende liegt **nie in einem Außer-Haus-Termin** (Abwesenheit oder „Außer Haus“ im Titel). Es rückt auf den Beginn des Termins, die fehlenden Stunden übernehmen die übrigen geplanten Tage. Die Regel geht dem letzten Termin, *>* und *Netto: \** vor. Von Hand gesetzte oder mit *\** fixierte Enden bleiben unverändert.
 - **Vom Skript berechnete Enden tragen ein `%`**: `Florian 07:00 - %16:00`. Nur diese Enden rechnet das Skript bei jedem Lauf neu.
@@ -73,7 +73,7 @@ An geplanten Tagen (heute beim Start und künftig) wirken `*`, `>` und `<` wie i
 - `Rest` ohne Vorzeichen rechnet das Skript bei jedem Lauf neu.
 - `*` behält den eingetragenen Wert. Greift `>`/`<`, steht die Grenze mit Vorzeichen da (`<5:00`), sonst wird sie angehängt (`8:00<12:00`).
 - Vorrang: Ende von Hand im Titel und `<`/`>` im Titel gehen vor; die Anweisung bleibt stehen, das Protokoll meldet „nicht erreichbar“.
-- Künftige Tage zeigen `Rest` nur mit Anweisung (als Plan). Ist-Tage verlieren die Vorzeichen.
+- Künftige Tage zeigen `Rest` als voraussichtlichen Wert. Ist-Tage verlieren die Vorzeichen.
 
 ## Mittagspausentermin
 - Termin mit Uhrzeit, dessen Titel den *Mittagspausentermin* (Standard `Mittagspause`) enthält, z. B. Serie 12:00–13:00 oder „Lange Mittagspause mit Lauf“. Mit *Mittagspause im Titel* = `anfang` muss der Titel damit beginnen. Wird für jeden Tag einzeln gelesen, abweichende Tage (z. B. Dienstag 12:30–13:50) zählen also automatisch.
