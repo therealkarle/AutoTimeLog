@@ -131,7 +131,7 @@ Bei jedem Lauf liest das Skript den Kalender „Urlaub digitalagenten“ (Einste
 
 ## Wochensoll ändern
 - Standard: Summe der *Stunden aller Wochentage* (5 × 8:00 = 40:00) oder der feste *Wochensoll*.
-- Wert hinter `/` an einem beliebigen Tag ändern → gilt **ab diesem Tag** für den Rest der Woche.
+- Wert hinter `/` an einem beliebigen Tag ändern → gilt **ab diesem Tag** für alle Resttage der Woche. Frühere Eingaben an diesen Resttagen werden dabei ersetzt.
   `Woche: 16:00 / 32:00 h` am Mittwoch → Mi–Fr 32:00, Mo–Di bleiben 40:00.
 - `/backfill` anhängen → gilt für die **ganze Woche**, auch rückwirkend.
   `Woche: 16:00 / 32:00 h /backfill` → Mo–Fr 32:00. Der Marker wird danach entfernt.

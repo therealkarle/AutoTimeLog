@@ -109,6 +109,12 @@ w5[4].desc = w5[4].desc.replace('/ 30:00 h', '/ 35:00 h');
 const r4 = A.computeWeek(w5, { today: '2026-11-26', mode: 'recalc', state: r3.state });
 eq('Änderung nach Backfill', r4.days.map(d => A.fmtHM(d.soll)), ['30:00', '30:00', '30:00', '30:00', '35:00']);
 
+// frühere Änderung am Mittwoch füllt auch Resttage mit eigener Änderung (Freitag)
+const w5b = r4.days.map(d => ({ date: d.date, title: d.title, desc: d.desc }));
+w5b[2].desc = w5b[2].desc.replace('/ 30:00 h', '/ 20:00 h');
+eq('Resttage ausgefüllt', A.computeWeek(w5b, { today: '2026-11-26', mode: 'recalc', state: r4.state }).days.map(d => A.fmtHM(d.soll)),
+  ['30:00', '30:00', '20:00', '20:00', '20:00']);
+
 // Idempotenz: zweiter Lauf ändert nichts
 const w6 = r4.days.map(d => ({ date: d.date, title: d.title, desc: d.desc }));
 const r5 = A.computeWeek(w6, { today: '2026-11-26', mode: 'recalc', state: r4.state });

@@ -144,7 +144,7 @@ Rest: < 5:00 h
 - Der Mittagspausentermin zählt nie als letzter Termin des Tages und verlängert das Ende daher nicht.
 
 #### Wochensoll ändern und Woche ausgleichen
-- **Ab einem Tag:** Wert hinter `/` an einem beliebigen Tag ändern, z. B. am Mittwoch `Woche: 16:00 / 32:00 h`. Das neue Soll gilt ab diesem Tag bis Sonntag, Montag und Dienstag behalten 40:00.
+- **Ab einem Tag:** Wert hinter `/` an einem beliebigen Tag ändern, z. B. am Mittwoch `Woche: 16:00 / 32:00 h`. Das neue Soll gilt für alle Resttage bis Sonntag und ersetzt dort frühere Änderungen, Montag und Dienstag behalten 40:00.
 - **Für die ganze Woche:** `/backfill` anhängen (`Woche: 16:00 / 32:00 h /backfill`). Das Soll gilt dann rückwirkend ab Montag, der Marker wird danach entfernt.
 - **Ausgleich am Wochenende:** Der letzte Arbeitstag mit Tagestermin bekommt den Rest bis zum Wochensoll, auch über 8 h bei Minusstunden. Reicht der Rest nicht, wird der Tag davor gekürzt, danach der davor.
 - **Urlaub und Feiertage automatisch:** Einträge im Kalender „Urlaub digitalagenten“ senken das Wochensoll und markieren den Tagestermin, siehe [FORMULAR.md](FORMULAR.md#urlaub-aus-dem-urlaubskalender). Ganztags: Titel `🏝️ Florian Urlaub`, Tagessoll 0. Halbtags: halbes Tagessoll, Titel `Florian 07:00 - %11:00 - 🏝️ Nachmittag frei`.

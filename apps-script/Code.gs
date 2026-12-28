@@ -607,7 +607,8 @@ function renderDescription(f) {
 }
 
 /**
- * Wochensoll je Tag auflösen.
+ * Wochensoll je Tag auflösen. Eine Änderung füllt ab ihrem Tag alle Resttage der Woche
+ * und ersetzt dort frühere Änderungen.
  * days:  [{date, soll (aus Termin, Minuten|null), backfill}]
  * state: {written:{date:min}, anchors:{date:min}} (letzter Stand des Skripts)
  * → {soll:[min...], anchors:{...}, changed:[date...]}
@@ -628,6 +629,7 @@ function resolveSoll(days, state, base) {
     var same = written.hasOwnProperty(d.date) ? d.soll === written[d.date] : (d.soll === std || d.soll === base);
     if (!same || d.backfill) {
       changed.push(d.date);
+      for (k in anchors) if (k > d.date) delete anchors[k];   // Resttage übernehmen den neuen Wert
       if (d.backfill) {
         for (var j = 0; j <= i; j++) anchors[days[j].date] = d.soll;
       } else {
