@@ -842,17 +842,27 @@ function computeWeek(days, opts) {
     planned.forEach(function (it) {
       if (it.manual) { result[it.i] = manualNetto_(it); fixedNet[it.i] = result[it.i].netto; }
     });
-    for (var guard = 0; guard <= planned.length; guard++) {
-      var alloc = allocate_(planned.map(function (it) { return planSlot_(it, fixedNet); }), cumBefore);
-      var bumped = 0;
+    // Termine und Titelgrenzen verschieben nur eine Grenze des Tages, sie legen ihn nicht fest: eine
+    // Untergrenze (letzter Termin, ">") lässt weiteren Aufschlag zu, eine Obergrenze ("<", Außer Haus) Kürzungen.
+    var floor = {}, ceil = {}, atBound = {};
+    for (var guard = 0; guard <= 3 * planned.length; guard++) {
+      var alloc = allocate_(planned.map(function (it) { return planSlot_(it, fixedNet, floor[it.i], ceil[it.i]); }), cumBefore);
+      var moved = 0;
       planned.forEach(function (it, k) {
         if (fixedNet.hasOwnProperty(it.i)) return;
+        // Tag liegt genau auf seiner Grenze: deren Ergebnis behalten (Pause passt zum verschobenen Ende)
+        var hit = atBound[it.i];
+        if (hit && hit.netto === alloc[k]) { result[it.i] = hit; return; }
         var r = planDay_(it, alloc[k]);
         result[it.i] = r;
-        // durch Termine oder Titelgrenzen verschobene Tage festhalten, Rest neu verteilen
-        if (r.bumped) { fixedNet[it.i] = r.netto; bumped++; }
+        if (!r.bumped) return;
+        var bound = (r.bumped === 'spätestens' || r.bumped === 'Außer Haus') ? ceil : floor;
+        // Grenze bringt nichts Neues und die Verteilung weicht trotzdem ab: Tag festhalten
+        if (bound[it.i] === r.netto) { if (r.netto === alloc[k]) return; fixedNet[it.i] = r.netto; }
+        else { bound[it.i] = r.netto; atBound[it.i] = r; }
+        moved++;
       });
-      if (!bumped) break;
+      if (!moved) break;
     }
     var pc = cumBefore;
     planned.forEach(function (it) { pc += result[it.i].netto; projRest[it.i] = it.soll - pc; });
@@ -947,11 +957,11 @@ function boundInfo_(label, v, b) {
 
 /**
  * Geplanten Tag für die Verteilung beschreiben.
- *   fixed      Netto steht fest (Ende von Hand, durch Termin/Grenze verschoben) oder null
- *   lo/hi      Netto-Grenzen aus "Netto: *…", ">…", "<…" (mindestens 0)
+ *   fixed      Netto steht fest (Ende von Hand) oder null
+ *   lo/hi      Netto-Grenzen aus "Netto: *…", ">…", "<…" sowie aus Terminen und Titelgrenzen (mindestens 0)
  *   cumLo/Hi   Grenzen für die Woche bis einschließlich dieses Tages aus "Rest: …" (Rest = Soll − Woche)
  */
-function planSlot_(it, fixedNet) {
+function planSlot_(it, fixedNet, floor, ceil) {
   var nb = it.nettoB, rb = it.restB, INF = Infinity;
   var lo = 0, hi = INF, cumLo = -INF, cumHi = INF;
   if (nb) {
@@ -962,6 +972,8 @@ function planSlot_(it, fixedNet) {
     if (rb.fix) { cumLo = cumHi = it.soll - rb.v; }
     else { if (rb.max !== null) cumLo = it.soll - rb.max; if (rb.min !== null) cumHi = it.soll - rb.min; }
   }
+  if (floor !== undefined) lo = Math.max(lo, floor);
+  if (ceil !== undefined) hi = Math.min(hi, ceil);
   lo = Math.max(0, lo); if (hi < lo) lo = hi = Math.max(0, hi); // "<" geht vor
   if (cumHi < cumLo) cumLo = cumHi;
   return { fixed: fixedNet.hasOwnProperty(it.i) ? fixedNet[it.i] : null, plan: it.planMin,
@@ -1028,7 +1040,7 @@ function shiftBack_(slots, a, base, upTo, delta) {
 /**
  * Geplanten Tag aus dem Tagessoll rechnen. Ende mindestens bis zum letzten Termin und zum ">"-Wert,
  * höchstens bis zum "<"-Wert (geht vor). bumped nennt den Grund, wenn das Ende verschoben wurde;
- * solche Tage zählen danach fest, die übrigen gleichen aus.
+ * die Verteilung merkt sich das als Unter- bzw. Obergrenze, die übrigen Tage gleichen aus.
  */
 function planDay_(it, tagSoll) {
   var fp = formPause_(it), fixedPause = fp !== null, pause;

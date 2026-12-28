@@ -707,5 +707,20 @@ const nfU = nfRun(nfKeep(nfT), nfT.state, '2027-01-05');
 eq('Folgetag: % entfernt', [nfLine(nfU.days[0]), nfLine(nfU.days[1])], ['Netto: 8:00 h', 'Netto: %8:00 h']);
 eq('Folgetag: stabil', nfRun(nfKeep(nfU), nfU.state, '2027-01-05').days.map(d => d.changed), Array(5).fill(false));
 
+// ---------- Untergrenze durch Termine: der letzte Arbeitstag nimmt weiter den Rest auf ----------
+A.applySettings(FLORIAN);
+const lbW = [
+  ['2026-12-28', 'Florian 06:45 - 18:00', 150, null, []],
+  ['2026-12-29', 'Florian 07:00 - %16:00', 110, null, []],
+  ['2026-12-30', 'Florian 07:00 - %16:00', 180, null, [[T(15, 0), T(23, 30)]]],
+  ['2026-12-31', 'Florian 07:00 - %16:00', 120, T(13, 50), []],
+  ['2027-01-01', 'Florian 07:00 - %16:00', null, null, []],
+].map(([date, title, lunch, lastEnd, away]) => ({ date, title, desc: TEMPLATE, lunch, lastEnd, away }));
+const lbVac = { '2026-12-31': { half: true, part: 'Nachmittag', label: 'Silvester' }, '2027-01-01': { half: false, part: '', label: 'Neujahrstag' } };
+const LB = A.computeWeek(lbW, { today: '2026-12-28', mode: 'recalc', nowMin: T(18, 30), state: null, vacation: lbVac });
+eq('Termin-Untergrenze: Di normal, Do bekommt den Rest', LB.days.slice(1, 4).map(d => d.title.slice(0, 22).trim()),
+  ['Florian 07:00 - %16:50', 'Florian 07:00 - %15:00', 'Florian 07:00 - %15:15']);
+eq('Termin-Untergrenze: Woche voll', A.fmtHM(LB.days[3].rest), '0:00');
+
 console.log(fails ? `\n${fails} Fehler` : '\nAlle Tests bestanden');
 process.exit(fails ? 1 : 0);
