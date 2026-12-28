@@ -18,6 +18,12 @@ Bestehende Installationen mit aktivem AutoUpdate holen sich diese Version beim n
 `Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner doppelklicken. Details: **[Deinstallation](https://github.com/therealkarle/AutoTimeLog#deinstallation)**
 
 
+## Neu in 1.5.1
+
+- Ein später Termin ist nur noch eine Untergrenze: Der letzte Arbeitstag der Woche (auch ein halber Tag) nimmt weiter die Reststunden auf
+- Künftige Tage zeigen `Woche` und `Rest` als voraussichtlichen Stand am Tagesende
+
+
 ## Neu in 1.5.0
 
 - Außer-Haus-Termine: Ein berechnetes Ende liegt nie innerhalb eines Außer-Haus-Termins
