@@ -129,7 +129,7 @@ Rest: < 5:00 h
 | `Rest: >3:00 h` / `Rest: *2:00 h` | Mindestens bzw. genau so viel bleibt offen. Am letzten Arbeitstag heißt `Rest: *2:00 h`: Die Woche endet bewusst 2 h unter Soll. |
 
 - Berechnetes Netto von heute und künftigen Tagen steht mit `%` da und wird nur dann neu gerechnet; am Folgetag entfällt das `%`. Ohne `%` gilt der Wert als von Hand gesetzt (auch freitags).
-- `Netto: -` macht den Tag komplett frei: sein Tagessoll fällt aus dem Wochensoll.
+- `Netto: -` macht den Tag komplett frei: sein Tagessoll fällt aus dem Wochensoll, der Titel wird `Florian 🏝️`.
 - `Rest` ohne Vorzeichen wird bei jedem Lauf neu berechnet.
 - Greift eine Grenze nicht, steht der berechnete Wert davor: `Rest: 8:00<12:00 h`. Lässt sich eine Anweisung nicht erfüllen (z. B. wegen eines von Hand gesetzten Endes oder `<` im Titel), meldet das Protokoll „nicht erreichbar“.
 - An künftigen Tagen zeigt `Rest` nur mit Anweisung einen Wert (Plan). Sobald ein Tag als Ist zählt, entfallen die Vorzeichen.

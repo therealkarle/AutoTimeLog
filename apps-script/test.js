@@ -688,6 +688,17 @@ eq('Fr mit % wieder berechnet', nfLine(nfRun(nfX, NF6.state).days[4]), 'Netto: %
 nfX = nfKeep(NF1); nfX[4].desc = nfX[4].desc.replace('Netto: %8:00 h', 'Netto: - h');
 eq('Fr frei: Do bleibt 8 h', nfLine(nfRun(nfX, NF1.state).days[3]), 'Netto: %8:00 h');
 
+// "-" setzt den Titel auf "Name 🏝️", ohne "-" kommt der alte Titel zurück
+const FR1 = nfRun(nfX, NF1.state);
+eq('Frei: Titel Insel', FR1.days[4].title, 'Florian 🏝️');
+const FR2 = nfRun(nfKeep(FR1), FR1.state);
+eq('Frei: stabil', FR2.days.map(d => d.changed), Array(5).fill(false));
+const back = nfKeep(FR2); back[4].desc = back[4].desc.replace('Netto: - h', 'Netto: % h');
+eq('Frei aufgehoben: Titel zurück', nfRun(back, FR2.state).days[4].title, NF1.days[4].title);
+const bare = nfKeep(NF1); bare[4].title = 'Florian -';
+const FR3 = nfRun(bare, NF1.state);
+eq('Titel "-": frei', [FR3.days[4].title, nfLine(FR3.days[4])], ['Florian 🏝️', 'Netto: - h']);
+
 // heute nach Erreichen des Endes: % bleibt, am Folgetag entfällt es
 const nfT = A.computeWeek(nfKeep(NF1), { today: '2027-01-04', mode: 'recalc', nowMin: T(20, 0), state: NF1.state });
 eq('heute Ist: Netto mit %', nfLine(nfT.days[0]), 'Netto: %8:00 h');

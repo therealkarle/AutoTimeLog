@@ -49,7 +49,8 @@
  * ("Netto: *9:00 h", "Rest: < 5:00 h"); die übrigen geplanten Tage gleichen aus.
  * Noch berechenbares Netto (heute und künftig) steht mit "%" ("Netto: %8:00 h"), es entfällt am Folgetag;
  * an diesen Tagen gilt ein Netto ohne "%" als von Hand gesetzt.
- * "Netto: -" macht den Tag komplett frei: sein Tagessoll fällt aus dem Wochensoll.
+ * "Netto: -" (oder der Titel "Name -") macht den Tag komplett frei: sein Tagessoll fällt aus dem Wochensoll,
+ * der Titel wird "Name 🏝️". Ohne das "-" kommt der vorherige Titel zurück.
  * Beim Aktualisieren (recalc) wird auch das heutige Ende neu geplant, solange die aktuelle Uhrzeit
  * davor liegt und es vom Skript stammt ("%"); danach zählt der Tag als Ist.
  */
@@ -389,6 +390,9 @@ function renderTitle(start, end, t, autoEnd, vac) {
 
 /** Ganztägiger Urlaub: "🏝️ Florian Urlaub" (bzw. Titel des Eintrags, z. B. Feiertag). */
 function vacTitle_(vac) { return VAC_ICON + ' ' + CONFIG.TITLE_PREFIX + ' ' + (vac.label || 'Urlaub'); }
+
+/** Titel eines mit "-" freigegebenen Tages: "Florian 🏝️". */
+function freeTitle_() { return CONFIG.TITLE_PREFIX + ' ' + VAC_ICON; }
 
 /** Halbtags: " - 🏝️ Vormittag frei" hinter dem normalen Titel. */
 function vacSuffix_(vac) { return ' - ' + VAC_ICON + ' ' + (vac.part ? vac.part + ' frei' : 'halbtags frei'); }
@@ -744,6 +748,7 @@ function computeWeek(days, opts) {
   var markedState = st.marked || {};
   var netState = st.nets || {};
   var vacation = opts.vacation || {}, vacOrigState = st.vacOrig || {}, vacOrig = {};
+  var freeOrigState = st.freeOrig || {}, freeOrig = {};
   var parsed = days.map(function (d) {
     var p = parseDescription(d.desc), vac = vacation[d.date] || null;
     var sv = stripVacation_(d.title), t = parseTitle(sv.core);
@@ -757,6 +762,16 @@ function computeWeek(days, opts) {
       // Urlaub gestrichen oder nur noch halbtags: ursprünglichen Titel wiederherstellen
       var back = vacOrigState[d.date] || newDayTitle_(8 * 60);
       t = parseTitle(back);
+    }
+    // Tag per "-" frei: im Formular ("Netto: -") oder als Titel "Name -"
+    var bare = String(d.title || '').trim();
+    if (bare.indexOf(CONFIG.TITLE_PREFIX) === 0 && /^\s*[-–—]$/.test(bare.slice(CONFIG.TITLE_PREFIX.length))) p.nettoFree = true;
+    if (p.nettoFree && !(vac && !vac.half)) {
+      if (t) freeOrig[d.date] = sv.core;
+      else if (freeOrigState[d.date]) freeOrig[d.date] = freeOrigState[d.date];
+    } else if (!vac && bare === freeTitle_()) {
+      // "-" entfernt: vorherigen Titel wiederherstellen
+      t = parseTitle(freeOrigState[d.date] || newDayTitle_(8 * 60));
     }
     return { date: d.date, title: d.title, desc: d.desc, p: p, t: t, vac: vac };
   });
@@ -888,7 +903,8 @@ function computeWeek(days, opts) {
       title = vacTitle_(x.vac);
       info = 'Urlaub' + (f.netto ? ', Netto ' + fmtHM(f.netto) : '') + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
     } else if (it.kind === 'free') {
-      // "Netto: -": keine Pause, kein Tagessoll; Titel bleibt, es zählen nur Zusatz und Abzug
+      // "Netto: -": keine Pause, kein Tagessoll, Titel "Name 🏝️"; es zählen nur Zusatz und Abzug
+      title = freeTitle_();
       f.pause = null; f.netto = it.zusatz - it.abzug; f.nettoFree = true;
       cum += f.netto;
       if (x.date <= opts.today) { f.woche = cum; f.rest = soll - cum; }
@@ -921,7 +937,7 @@ function computeWeek(days, opts) {
                lunchTarget: lunchTarget, pause: f.pause, lunch: lunch,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
-  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked, vacOrig: vacOrig, nets: nets },
+  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked, vacOrig: vacOrig, freeOrig: freeOrig, nets: nets },
            sollChanged: res.changed };
 }
 
@@ -1223,8 +1239,8 @@ function dayEvents_(cal, dateStr) {
     var t = ev.getTitle();
     if (ev.isAllDayEvent()) {
       // Termin mit Uhrzeiten im Titel bevorzugen (z. B. vor "Florian Geburtstag")
-      if (isDayTitle_(t) && (!main || (!mainHasTime && parseTitle(t)))) {
-        main = ev; mainHasTime = !!parseTitle(t);
+      if (isDayTitle_(t) && (!main || (!mainHasTime && (parseTitle(t) || t === freeTitle_())))) {
+        main = ev; mainHasTime = !!parseTitle(t) || t === freeTitle_();
       }
     } else if (CONFIG.LUNCH_TITLE && CONFIG.LUNCH_TITLE.test(t)) {
       // eigener Termin bevorzugt
@@ -1437,7 +1453,7 @@ function scanDayEvents_(cal, from, to) {
   cal.getEvents(start, end).forEach(function (ev) {
     if (!ev.isAllDayEvent()) return;
     var t = ev.getTitle();
-    if (!isDayTitle_(t) || !(parseTitle(t) || t === newDayTitle_() || VAC_PREFIX_RE_.test(t))) return;
+    if (!isDayTitle_(t) || !(parseTitle(t) || t === newDayTitle_() || t === freeTitle_() || VAC_PREFIX_RE_.test(t))) return;
     res.dates[Utilities.formatDate(ev.getAllDayStartDate(), CONFIG.TZ, 'yyyy-MM-dd')] = true;
     if (ev.isRecurringEvent()) res.series = true;
   });
