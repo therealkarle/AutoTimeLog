@@ -335,6 +335,16 @@ P = A.computeWeek([day('2026-12-24', 'Florian 07:00 - 16:00', { lastEnd: T(17, 0
   { today: '2026-12-24', mode: 'start', startMin: T(7, 0), state: { written: {}, anchors: { '2026-12-24': T(16, 0) } } });
 eq('Start mit Termin bis 17:00', P.days[0].title, 'Florian 07:00 - %17:00');
 eq('Start mit Termin: Do 9:00, Fr 7:00 bei Soll 16:00', A.fmtHM(P.days[1].netto), '7:00');
+// Außer Haus: Do ab 15:00 → Do endet 15:00, Fr gleicht aus
+const awayDays = (away, extra) => ev.map((d, i) => i === 3 ? { ...d, lastEnd: undefined, away, ...extra } : d);
+const AW = (away, extra) => A.computeWeek(awayDays(away, extra), { today: '2026-12-23', mode: 'recalc', state: null });
+P = AW([[T(15, 0), T(23, 30)]]);
+eq('Außer Haus: Do bis 15:00', P.days[3].title, 'Florian 07:00 - %15:00');
+eq('Außer Haus: Fr länger', P.days[4].title, 'Florian 07:00 - %17:00');
+eq('Außer Haus geht vor letztem Termin', AW([[T(15, 0), T(23, 30)]], { lastEnd: T(17, 0) }).days[3].title, 'Florian 07:00 - %15:00');
+eq('Außer Haus aneinander', AW([[T(15, 30), T(18, 0)], [T(14, 0), T(15, 30)]]).days[3].title, 'Florian 07:00 - %14:00');
+eq('Außer Haus beendet vor Ende', AW([[T(10, 30), T(12, 0)]]).days[3].title, 'Florian 07:00 - %16:00');
+eq('Außer Haus ganzer Tag', AW([[0, T(24, 0)]]).days[3].title, 'Florian 07:00 - %07:00');
 // abschaltbar
 A.applySettings(Object.assign({}, FLORIAN, { EndeNachTerminen: false }));
 P = A.computeWeek(ev, { today: '2026-12-23', mode: 'recalc', state: null });

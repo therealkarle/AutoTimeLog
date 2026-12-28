@@ -43,6 +43,8 @@
  * auch beim PC-Start fest. ">" bzw. "<" vor einer Uhrzeit setzt ein frühestes bzw. spätestes Ende/Start
  * ("Name 06:45-<12:20"); greift die Grenze nicht, steht sie hinter der berechneten Zeit ("11:45<12:20").
  * Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
+ * Berechnete Enden liegen nie in einem Außer-Haus-Termin (Abwesenheit oder Titel "Außer Haus");
+ * das Ende rückt dann auf dessen Beginn, die fehlenden Stunden übernehmen die übrigen Tage.
  * In der Beschreibung wirken "*", ">" und "<" auch vor "Netto:" und "Rest:" geplanter Tage
  * ("Netto: *9:00 h", "Rest: < 5:00 h"); die übrigen geplanten Tage gleichen aus.
  * Beim Aktualisieren (recalc) wird auch das heutige Ende neu geplant, solange die aktuelle Uhrzeit
@@ -691,6 +693,7 @@ function forcePause_(source, descPause, mark, lunch, lunchNewer) {
  *        lunch = Dauer des Mittagspausentermins in Minuten oder null, lunchStart = sein Beginn (Minuten des Tages)
  *        updated/lunchUpdated = letzte Änderung von Tages- bzw. Mittagspausentermin (ms, optional)
  *        lastEnd = Ende des letzten Kalendertermins des Tages (Minuten des Tages, optional)
+ *        away = [[von, bis], …] Außer-Haus-Termine des Tages (Minuten des Tages, optional)
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state,
  *         nowMin: aktuelle Uhrzeit in Minuten (bei recalc: heute planen, solange sie vor dem Ende liegt),
  *         lunchSource: 'lunch'|'day'|'newest' (optional, nur für Tage nach today)}
@@ -759,6 +762,7 @@ function computeWeek(days, opts) {
                base: lunch !== null ? lunch : CONFIG.LUNCH, soll: res.soll[i],
                abzug: x.p.abzug || 0, zusatz: x.p.zusatz || 0,
                lastEnd: (CONFIG.END_AFTER_EVENTS && le !== undefined && le !== null) ? le : null,
+               away: days[i].away || [],
                minEnd: x.t ? x.t.minEnd : null, maxEnd: x.t ? x.t.maxEnd : null,
                lunchAt: lunchAt_(days[i].lunchStart) };
     if (kind === 'plan') {
@@ -969,8 +973,29 @@ function planDay_(it, tagSoll) {
   if (it.lastEnd !== null && end < it.lastEnd && !(it.nettoB && it.nettoB.fix)) { end = it.lastEnd; bumped = 'letzter Termin'; }
   if (it.minEnd !== null && it.minEnd !== undefined && end < it.minEnd) { end = it.minEnd; bumped = 'frühestens'; }
   if (it.maxEnd !== null && it.maxEnd !== undefined && end > it.maxEnd) { end = Math.max(it.maxEnd, it.start); bumped = 'spätestens'; }
-  if (bumped && !fixedPause) pause = autoPause_(it, it.start, end);
+  // Außer Haus geht allem anderen vor
+  var out = beforeAway_(end, it.away);
+  if (out < end) { end = Math.max(out, it.start); bumped = 'Außer Haus'; }
+  if (bumped && (!fixedPause || pause > end - it.start)) pause = autoPause_(it, it.start, end);
   return { end: end, pause: pause, netto: end - it.start - pause - it.abzug + it.zusatz, bumped: bumped };
+}
+
+/** Liegt end in einem Außer-Haus-Termin, rückt es auf dessen Beginn. Aneinandergrenzende Termine zählen als einer. */
+function beforeAway_(end, away) {
+  var from = null, to = null;
+  var sorted = away.slice().sort(function (a, b) { return a[0] - b[0]; });
+  for (var i = 0; i < sorted.length; i++) {
+    if (to === null || sorted[i][0] > to) {
+      if (to !== null && end > from && end < to) return from;
+      from = sorted[i][0]; to = sorted[i][1];
+    } else to = Math.max(to, sorted[i][1]);
+  }
+  return to !== null && end > from && end < to ? from : end;
+}
+
+/** Außer-Haus-Termin: Kalender-Abwesenheit oder Titel "Außer Haus". */
+function isAway_(type, title) {
+  return /OUT_OF_OFFICE/i.test(String(type || '')) || /au(ß|ss)er[\s-]*haus/i.test(String(title || ''));
 }
 
 /**
@@ -1137,7 +1162,7 @@ function today_(date) { return Utilities.formatDate(date || new Date(), CONFIG.T
 /** Tagestermin (ganztägig "<Name> …") und Mittagspausentermin (mit Uhrzeit) eines Tages. */
 function dayEvents_(cal, dateStr) {
   var day = Utilities.parseDate(dateStr + ' 12:00', CONFIG.TZ, 'yyyy-MM-dd HH:mm');
-  var main = null, mainHasTime = false, lunch = null, lastEnd = null;
+  var main = null, mainHasTime = false, lunch = null, lastEnd = null, away = [];
   cal.getEventsForDay(day).forEach(function (ev) {
     var t = ev.getTitle();
     if (ev.isAllDayEvent()) {
@@ -1154,12 +1179,17 @@ function dayEvents_(cal, dateStr) {
       try { type = String(ev.getEventType()); } catch (e2) {}
       var endEv = ev.getEndTime();
       var sameDay = Utilities.formatDate(endEv, CONFIG.TZ, 'yyyy-MM-dd') === dateStr;
-      var hm = Utilities.formatDate(endEv, CONFIG.TZ, 'HH:mm').split(':');
-      var em = parseInt(hm[0], 10) * 60 + parseInt(hm[1], 10);
-      if (countsAsLastEvent(type, declined, sameDay, em) && (lastEnd === null || em > lastEnd)) lastEnd = em;
+      var em = clockMin_(endEv);
+      if (isAway_(type, t)) {
+        // auf den Tag begrenzt, Abwesenheiten können über mehrere Tage gehen
+        var startEv = ev.getStartTime();
+        var startDay = Utilities.formatDate(startEv, CONFIG.TZ, 'yyyy-MM-dd');
+        var endDay = Utilities.formatDate(endEv, CONFIG.TZ, 'yyyy-MM-dd');
+        if (!declined) away.push([startDay < dateStr ? 0 : clockMin_(startEv), endDay > dateStr ? 24 * 60 : em]);
+      } else if (countsAsLastEvent(type, declined, sameDay, em) && (lastEnd === null || em > lastEnd)) lastEnd = em;
     }
   });
-  return { main: main, lunch: lunch, lastEnd: lastEnd };
+  return { main: main, lunch: lunch, lastEnd: lastEnd, away: away };
 }
 
 /**
@@ -1228,7 +1258,7 @@ function loadWeek_(cal, monday, virtual) {
       list.push({ date: ds, title: newDayTitle_(virtual[ds]), desc: newDayDesc_(), ev: null, updated: 0,
                   lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null,
                   lunchStart: d.lunch ? clockMin_(d.lunch.getStartTime()) : null,
-                  lunchUpdated: d.lunch ? d.lunch.getLastUpdated().getTime() : null, lastEnd: d.lastEnd });
+                  lunchUpdated: d.lunch ? d.lunch.getLastUpdated().getTime() : null, lastEnd: d.lastEnd, away: d.away });
       continue;
     }
     if (ev) list.push({ date: ds, title: ev.getTitle(), desc: ev.getDescription(), ev: ev,
@@ -1236,7 +1266,7 @@ function loadWeek_(cal, monday, virtual) {
                         lunchEv: d.lunch, lunch: d.lunch ? durMin_(d.lunch) : null,
                         lunchStart: d.lunch ? clockMin_(d.lunch.getStartTime()) : null,
                         lunchUpdated: d.lunch ? d.lunch.getLastUpdated().getTime() : null,
-                        lastEnd: d.lastEnd });
+                        lastEnd: d.lastEnd, away: d.away });
   }
   return list;
 }

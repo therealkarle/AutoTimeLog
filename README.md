@@ -21,6 +21,7 @@ Rest: 16:00 h
 - **Eigenes Arbeitszeitmodell:** Stunden je Wochentag, Halbtage, freie Tage, abweichendes Wochensoll.
 - **Pause aus dem Kalender:** Ein Termin „Mittagspause“ gibt die Pausendauer vor, sonst gilt die Standardpause.
 - **Termine berücksichtigt:** Das vorgeschlagene Ende liegt nie vor dem Ende des letzten Termins des Tages.
+- **Außer Haus:** Ein berechnetes Ende liegt nie in einem Außer-Haus-Termin, sondern spätestens an dessen Beginn.
 - **Manuell übersteuerbar:** Uhrzeit im Titel überschreiben, und sie bleibt stehen. Alle Schreibweisen in [FORMULAR.md](FORMULAR.md).
 - **Selbstaktualisierend:** Neue Versionen werden automatisch aus den GitHub-Releases installiert, Einstellungen bleiben erhalten.
 
