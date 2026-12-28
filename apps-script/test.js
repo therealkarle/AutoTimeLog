@@ -63,7 +63,7 @@ eq('Mo netto', A.fmtHM(r.days[0].netto), '8:00');
 eq('Di netto (Pause 0 aus Alttext)', A.fmtHM(r.days[1].netto), '8:00');
 eq('Mi Titel', r.days[2].title, 'Florian 07:20 - %16:20');
 eq('Mi Woche/Rest', [A.fmtHM(r.days[2].woche), A.fmtHM(r.days[2].rest)], ['24:00', '16:00']);
-eq('Do unverändert Ist leer', r.days[3].woche, null);
+eq('Do: Woche voraussichtlich am Tagesende', [A.fmtHM(r.days[3].woche), r.days[3].rest], ['32:00', null]);
 console.log('\n--- Beschreibung Mi ---\n' + r.days[2].desc + '\n---');
 console.log('--- Beschreibung Mo (Alttext als Notiz) ---\n' + r.days[0].desc + '\n---');
 
@@ -212,7 +212,7 @@ let P = A.computeWeek([
 ], { today: '2026-12-24', mode: 'recalc', state: null });
 eq('Projektion: Fr Ende 10:30', P.days[4].title, 'Florian 07:00 - %10:30');
 eq('Projektion: Fr Netto 3:30', A.fmtHM(P.days[4].netto), '3:30');
-eq('Projektion: Fr Woche leer', P.days[4].woche, null);
+eq('Projektion: Fr Woche voraussichtlich 40:00', A.fmtHM(P.days[4].woche), '40:00');
 
 // Mo–Mi je 11:00 = 33:00 → Do+Fr 7:00: Fr 0, Do wird gekürzt
 const ow = [
@@ -563,7 +563,8 @@ eq('Pause %: alter Stand, Ende 12:00 → Pause 0', [Q.days[4].pause, A.fmtHM(Q.d
 eq('Pause %: geschrieben mit %', /^Pause: %0 min/.test(Q.days[4].desc), true);
 eq('Pause %: Ist-Tag ohne %', /^Pause: 60 min/.test(Q.days[0].desc), true);
 // Folgelauf stabil
-let Q2 = PW(Q.days[4].title, Q.days[4].desc, Q.state);
+let Q2 = A.computeWeek(Q.days.map(d => ({ date: d.date, title: d.title, desc: d.desc, lunch: 60, lunchStart: T(12, 0) })),
+  { today: '2026-12-03', mode: 'recalc', nowMin: T(10, 0), state: Q.state });
 eq('Pause %: stabil', [Q2.days[4].pause, Q2.days[4].changed], [0, false]);
 // "%" entfernt → von Hand, bleibt stehen
 Q2 = PW(Q.days[4].title, Q.days[4].desc.replace('Pause: %0', 'Pause: 0'), Q.state);

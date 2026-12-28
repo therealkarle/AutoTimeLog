@@ -875,7 +875,8 @@ function computeWeek(days, opts) {
       if (!x.p.nettoB) f.nettoHand = it.netHand;
       var fixStart = !!(x.t && x.t.fixStart);
       title = renderTitle(it.start, r.end, x.t, !it.manual, x.vac);
-      if (x.date === opts.today) { cum += f.netto; f.woche = cum; f.rest = soll - cum; }
+      cum += f.netto; f.woche = cum; // künftige Tage: voraussichtlicher Wochenstand am Tagesende
+      if (x.date === opts.today) f.rest = soll - cum;
       else if (it.restB) f.rest = projRest[it.i]; // künftiger Tag: Rest nur mit Anweisung zeigen
       info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + (fixStart ? ' (fest)' : '') + ', ' : 'Plan ') +
              'Netto ' + fmtHM(f.netto) + ', Pause ' + f.pause + ' min, Ende ' + fmtClock(r.end) +
@@ -906,8 +907,8 @@ function computeWeek(days, opts) {
       // "Netto: -": keine Pause, kein Tagessoll, Titel "Name 🏝️"; es zählen nur Zusatz und Abzug
       title = freeTitle_();
       f.pause = null; f.netto = it.zusatz - it.abzug; f.nettoFree = true;
-      cum += f.netto;
-      if (x.date <= opts.today) { f.woche = cum; f.rest = soll - cum; }
+      cum += f.netto; f.woche = cum;
+      if (x.date <= opts.today) f.rest = soll - cum;
       info = 'Frei (Netto -), Soll ' + fmtHM(soll);
     } else {
       // Zukunft ohne Plan (freier Tag): nur Soll nachführen, Ist-Felder leer lassen

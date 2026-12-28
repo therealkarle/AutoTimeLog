@@ -104,7 +104,7 @@ Zahnarzt
 |---|---|---|
 | `Pause` | Skript, änderbar | Tatsächliche Pause in Minuten (auch `1:15 h`). Berechnet mit `%` (`Pause: %60 min`), von Hand ohne `%` (bleibt stehen), fest mit `*`. |
 | `Netto` | Skript | Ende − Start − Pause − Abzug + Zusatz |
-| `Woche` | Skript / Nutzer | Vor `/` die Summe Montag bis heute, hinter `/` das Wochensoll (änderbar, siehe unten) |
+| `Woche` | Skript / Nutzer | Vor `/` die Summe von Montag bis zu diesem Tag (an künftigen Tagen voraussichtlich, aus den geplanten Stunden), hinter `/` das Wochensoll (änderbar, siehe unten) |
 | `Rest` | Skript | Wochensoll − Woche |
 | `Abzug` | Nutzer | Unterbrechung innerhalb von Start–Ende, z. B. Arzttermin. Zählt nicht als Arbeitszeit. |
 | `Zusatz` | Nutzer | Arbeit außerhalb von Start–Ende, z. B. im Zug oder abends. Zählt zusätzlich. |
