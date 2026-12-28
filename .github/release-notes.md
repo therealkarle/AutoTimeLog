@@ -18,6 +18,16 @@ Bestehende Installationen mit aktivem AutoUpdate holen sich diese Version beim n
 `Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner doppelklicken. Details: **[Deinstallation](https://github.com/therealkarle/AutoTimeLog#deinstallation)**
 
 
+## Neu in 1.5.0
+
+- Außer-Haus-Termine: Ein berechnetes Ende liegt nie innerhalb eines Außer-Haus-Termins
+- Mindestarbeitszeit nach der Pause (`MindestzeitNachPause`, Standard 30 min): Bleibt weniger übrig, entfällt die Pause (nur mit `PauseUm`)
+- Berechnetes Netto trägt ein `%`; ein von Hand gesetztes Netto bleibt stehen
+- `Netto: -` oder der Titel `Name -` macht den Tag komplett frei, der Titel wird `Name 🏝️`
+- Ein geändertes Wochensoll gilt für alle Resttage der Woche und ersetzt dort frühere Eingaben
+- Windows: Geplante Läufe starten ohne sichtbares Fenster. Bei bestehenden Installationen dafür `Einrichten-Aktualisierung` erneut ausführen (ebenso `Future-Aktualisieren`, falls als geplanter Lauf eingerichtet)
+
+
 ## Neu in 1.4.1
 
 - Das `%` am berechneten Ende bleibt heute auch nach Erreichen des Feierabends stehen und entfällt erst am nächsten Tag
