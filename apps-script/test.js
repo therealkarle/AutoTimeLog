@@ -651,5 +651,49 @@ eq('Pausensumme stabil', PR2.days[0].desc.split('\n')[0], 'Pause: 35 + 10 = 45 m
 A.applySettings({ Name: 'Ben', Wochensoll: '38,5' });
 eq('Wochensoll explizit', A.fmtHM(A.defaultWeekSoll()), '38:30');
 
+// ---------- Netto "-" (frei) und Netto mit "%" ----------
+A.applySettings(FLORIAN);
+const nfW = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08']
+  .map(date => ({ date, title: 'Florian 07:00 - 16:00', desc: TEMPLATE }));
+const nfKeep = res => res.days.map(d => ({ date: d.date, title: d.title, desc: d.desc }));
+const nfLine = d => d.desc.split('\n')[1];
+const nfRun = (w, state, today) => A.computeWeek(w, { today: today || '2027-01-04', mode: 'recalc', nowMin: T(8, 0), state });
+const NF1 = nfRun(nfW, null);
+eq('Netto berechnet mit %', nfLine(NF1.days[4]), 'Netto: %8:00 h');
+let nfX = nfKeep(NF1);
+nfX[2].desc = nfX[2].desc.replace('Netto: %8:00 h', 'Netto: - h');
+let NF2 = nfRun(nfX, NF1.state);
+eq('frei: Netto bleibt -', nfLine(NF2.days[2]), 'Netto: - h');
+eq('frei: Wochensoll 32', NF2.days.map(d => A.fmtHM(d.soll)), Array(5).fill('32:00'));
+eq('frei: Freitag bleibt 8 h', nfLine(NF2.days[4]), 'Netto: %8:00 h');
+let NF3 = nfRun(nfKeep(NF2), NF2.state);
+eq('frei: stabil', NF3.days.map(d => d.changed), Array(5).fill(false));
+nfX = nfKeep(NF3); nfX[2].desc = nfX[2].desc.replace('Netto: - h', 'Netto: % h');
+let NF4 = nfRun(nfX, NF3.state);
+eq('frei aufgehoben', [nfLine(NF4.days[2]), A.fmtHM(NF4.days[4].soll)], ['Netto: %8:00 h', '40:00']);
+// Freitag von Hand (ohne %): bleibt stehen, die Tage davor gleichen aus
+nfX = nfKeep(NF1); nfX[4].desc = nfX[4].desc.replace('Netto: %8:00 h', 'Netto: 5:00 h');
+let NF5 = nfRun(nfX, NF1.state);
+eq('Fr von Hand bleibt', [nfLine(NF5.days[4]), NF5.days[4].title], ['Netto: 5:00 h', 'Florian 07:00 - %13:00']);
+eq('Fr von Hand: Do gleicht aus', nfLine(NF5.days[3]), 'Netto: %11:00 h');
+let NF6 = nfRun(nfKeep(NF5), NF5.state);
+eq('Fr von Hand stabil', NF6.days.map(d => d.changed), Array(5).fill(false));
+// nur "%" entfernt: gleicher Wert gilt als von Hand
+nfX = nfKeep(NF1); nfX[4].desc = nfX[4].desc.replace('Netto: %8:00 h', 'Netto: 8:00 h'); nfX[0].desc = nfX[0].desc.replace('Netto: %8:00 h', 'Netto: - h');
+eq('Fr ohne % wird nicht neu gerechnet', nfLine(nfRun(nfX, NF1.state).days[4]), 'Netto: 8:00 h');
+// wieder freigeben mit "%"
+nfX = nfKeep(NF6); nfX[4].desc = nfX[4].desc.replace('Netto: 5:00 h', 'Netto: %5:00 h');
+eq('Fr mit % wieder berechnet', nfLine(nfRun(nfX, NF6.state).days[4]), 'Netto: %8:00 h');
+// Freitag selbst frei: Donnerstag bekommt nichts draufgeschlagen
+nfX = nfKeep(NF1); nfX[4].desc = nfX[4].desc.replace('Netto: %8:00 h', 'Netto: - h');
+eq('Fr frei: Do bleibt 8 h', nfLine(nfRun(nfX, NF1.state).days[3]), 'Netto: %8:00 h');
+
+// heute nach Erreichen des Endes: % bleibt, am Folgetag entfällt es
+const nfT = A.computeWeek(nfKeep(NF1), { today: '2027-01-04', mode: 'recalc', nowMin: T(20, 0), state: NF1.state });
+eq('heute Ist: Netto mit %', nfLine(nfT.days[0]), 'Netto: %8:00 h');
+const nfU = nfRun(nfKeep(nfT), nfT.state, '2027-01-05');
+eq('Folgetag: % entfernt', [nfLine(nfU.days[0]), nfLine(nfU.days[1])], ['Netto: 8:00 h', 'Netto: %8:00 h']);
+eq('Folgetag: stabil', nfRun(nfKeep(nfU), nfU.state, '2027-01-05').days.map(d => d.changed), Array(5).fill(false));
+
 console.log(fails ? `\n${fails} Fehler` : '\nAlle Tests bestanden');
 process.exit(fails ? 1 : 0);

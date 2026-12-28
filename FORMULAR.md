@@ -68,7 +68,9 @@ An geplanten Tagen (heute beim Start und künftig) wirken `*`, `>` und `<` wie i
 | `Rest: >3:00 h` | mindestens 3:00 offen |
 | `Rest: *2:00 h` | genau 2:00 offen (am letzten Arbeitstag: Woche endet 2 h unter Soll) |
 
-- Ohne Vorzeichen rechnet das Skript `Netto` und `Rest` bei jedem Lauf neu.
+- **Berechnetes Netto trägt ein `%`** (`Netto: %8:00 h`, heute und künftige Tage). Nur dieses wird neu gerechnet, auch freitags. Wie beim Ende entfällt das `%` beim ersten Lauf am Folgetag. Ohne `%` (Wert geändert oder `%` entfernt) bleibt der Wert stehen, das Ende folgt daraus, die übrigen Tage gleichen aus. Wieder freigeben: `%` davorsetzen.
+- **`Netto: -` = Tag komplett frei:** keine Pause, das Tagessoll fällt aus dem Wochensoll, es wird also nichts auf Freitag oder andere Tage verteilt. `Abzug`/`Zusatz` zählen weiter, der Titel bleibt unverändert. Ein von Hand geändertes Wochensoll (hinter `/`) wird nicht zusätzlich gekürzt. Aufheben: `-` durch `%` ersetzen.
+- `Rest` ohne Vorzeichen rechnet das Skript bei jedem Lauf neu.
 - `*` behält den eingetragenen Wert. Greift `>`/`<`, steht die Grenze mit Vorzeichen da (`<5:00`), sonst wird sie angehängt (`8:00<12:00`).
 - Vorrang: Ende von Hand im Titel und `<`/`>` im Titel gehen vor; die Anweisung bleibt stehen, das Protokoll meldet „nicht erreichbar“.
 - Künftige Tage zeigen `Rest` nur mit Anweisung (als Plan). Ist-Tage verlieren die Vorzeichen.

@@ -47,6 +47,9 @@
  * das Ende rückt dann auf dessen Beginn, die fehlenden Stunden übernehmen die übrigen Tage.
  * In der Beschreibung wirken "*", ">" und "<" auch vor "Netto:" und "Rest:" geplanter Tage
  * ("Netto: *9:00 h", "Rest: < 5:00 h"); die übrigen geplanten Tage gleichen aus.
+ * Noch berechenbares Netto (heute und künftig) steht mit "%" ("Netto: %8:00 h"), es entfällt am Folgetag;
+ * an diesen Tagen gilt ein Netto ohne "%" als von Hand gesetzt.
+ * "Netto: -" macht den Tag komplett frei: sein Tagessoll fällt aus dem Wochensoll.
  * Beim Aktualisieren (recalc) wird auch das heutige Ende neu geplant, solange die aktuelle Uhrzeit
  * davor liegt und es vom Skript stammt ("%"); danach zählt der Tag als Ist.
  */
@@ -485,7 +488,8 @@ function parseDescription(desc) {
     .replace(/&nbsp;/g, ' ')
     .replace(/\r/g, '');
   var r = { structured: false, pause: null, pauseMark: '', abzug: null, zusatz: null,
-            soll: null, backfill: false, notes: '', legacyNetto: null, nettoB: null, restB: null };
+            soll: null, backfill: false, notes: '', legacyNetto: null, nettoB: null, restB: null,
+            nettoV: null, nettoMark: '', nettoFree: false };
   var lines = text.split('\n');
 
   var pauseIdx = -1, zusatzIdx = -1, abzugIdx = -1;
@@ -498,7 +502,14 @@ function parseDescription(desc) {
     }
     else if ((m = L.match(/^\s*Abzug:\s*(.*)$/i))) { abzugIdx = i; r.abzug = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
     else if ((m = L.match(/^\s*Zusatz:\s*(.*)$/i))) { zusatzIdx = i; r.zusatz = parseDur(m[1].replace(/\s*min\s*$/i, ''), 'min'); }
-    else if ((m = L.match(/^\s*Netto:\s*(.*)$/i))) r.nettoB = parseBound_(m[1]);
+    else if ((m = L.match(/^\s*Netto:\s*(.*)$/i))) {
+      var ns = m[1].replace(/\s*(h|std)\.?\s*$/i, '').trim();
+      r.nettoMark = ns.charAt(0) === '%' ? '%' : '';
+      ns = ns.replace(/^%\s*/, '');
+      r.nettoFree = /^[-–—]$/.test(ns);                       // "Netto: -" = Tag komplett frei
+      r.nettoB = parseBound_(ns);
+      if (!r.nettoB && !r.nettoFree) r.nettoV = parseDur(ns, 'h');
+    }
     else if ((m = L.match(/^\s*Rest:\s*(.*)$/i))) r.restB = parseBound_(m[1]);
     else if ((m = L.match(/^\s*Woche:\s*([^\/]*)\/\s*([0-9:.,]+)\s*h?\s*(\/\s*backfill)?/i))) {
       r.soll = parseDur(m[2], 'h');
@@ -550,6 +561,25 @@ function parseBound_(s) {
   return (r.fix || r.min !== null || r.max !== null) ? r : null;
 }
 
+/**
+ * Von Hand eingetragenes Netto (Minuten) oder null (dann rechnet das Skript). Gleiche %-Logik wie bei Ende und
+ * Pause: "Netto: %8:00 h" wird neu gerechnet; ohne "%" (Wert geändert oder "%" entfernt) bleibt der Wert stehen.
+ * st: letzter Abgleich {v: geschriebenes Netto, m: von Hand, pct: mit "%" geschrieben} oder undefined
+ */
+function handNetto_(p, st) {
+  if (!st || p.nettoV === null || p.nettoMark === '%') return null;
+  return (p.nettoV !== st.v || st.m || st.pct) ? p.nettoV : null;
+}
+
+/** Netto-Zeile: "-" (frei), Anweisung ("*", ">", "<"), berechnet ("%") oder von Hand (ohne Zeichen). */
+function renderNetto_(f) {
+  if (f.nettoFree) return '-';
+  if (f.netto === null) return '';
+  if (f.nettoHand !== null && f.nettoHand !== undefined) return fmtHM(f.nettoHand);
+  var text = renderBound_(f.netto, f.nettoB);
+  return (/^\d|^-/.test(text) ? f.nettoMark || '' : '') + text;
+}
+
 /** Wert mit Anweisung schreiben: fixiert "*" (mit dem Wert des Nutzers), greifende Grenze als Vorzeichen, sonst angehängt. */
 function renderBound_(v, b) {
   if (v === null || v === undefined) return '';
@@ -593,7 +623,7 @@ function renderDescription(f) {
   var woche = (f.woche === null || f.woche === undefined ? '' : fmtHM(f.woche)) + ' / ' + fmtHM(f.soll) + ' h';
   var out = [
     'Pause: ' + renderPause_(f) + ' min',
-    'Netto: ' + (f.netto === null ? '' : renderBound_(f.netto, f.nettoB)) + ' h',
+    'Netto: ' + renderNetto_(f) + ' h',
     'Woche: ' + woche,
     'Rest: ' + (f.rest === null || f.rest === undefined ? '' : renderBound_(f.rest, f.restB)) + ' h',
     '',
@@ -712,6 +742,7 @@ function computeWeek(days, opts) {
   var st = opts.state || {};
   var pauseState = st.pauses || {};
   var markedState = st.marked || {};
+  var netState = st.nets || {};
   var vacation = opts.vacation || {}, vacOrigState = st.vacOrig || {}, vacOrig = {};
   var parsed = days.map(function (d) {
     var p = parseDescription(d.desc), vac = vacation[d.date] || null;
@@ -731,6 +762,11 @@ function computeWeek(days, opts) {
   });
   var vacBase = defaultWeekSoll();
   for (var vd in vacation) vacBase -= vacReduce_(vd, vacation[vd]);   // opts.vacation enthält nur Tage dieser Woche
+  // "Netto: -": der Tag ist frei, sein Tagessoll fällt aus dem Wochensoll (nichts wandert auf andere Tage)
+  parsed.forEach(function (x) {
+    x.free = x.p.nettoFree && !(x.vac && !x.vac.half);
+    if (x.free) vacBase -= CONFIG.PLAN[dowIdx(x.date)] - (x.vac ? vacReduce_(x.date, x.vac) : 0);
+  });
   var res = resolveSoll(parsed.map(function (x) {
     return { date: x.date, soll: x.p.soll, backfill: x.p.backfill };
   }), opts.state, Math.max(0, vacBase));
@@ -746,7 +782,8 @@ function computeWeek(days, opts) {
     if (forced) pk = forced;
     var plan = CONFIG.PLAN[dowIdx(x.date)], kind, planMin = 0, start = null;
     if (x.vac) plan = x.vac.half ? Math.round(plan / 2) : 0;   // Urlaub: Tagessoll halbiert bzw. 0
-    if (x.vac && !x.vac.half && (!x.t || x.t.end === null)) kind = 'vacation';  // ganztags ohne eingetragene Stunden
+    if (x.free) { plan = 0; kind = 'free'; }
+    else if (x.vac && !x.vac.half && (!x.t || x.t.end === null)) kind = 'vacation';  // ganztags ohne eingetragene Stunden
     else if (x.vac && !x.vac.half) kind = 'actual';                             // ganztags mit Stunden "von–bis"
     else if (isToday && opts.mode === 'start') {
       kind = 'plan'; planMin = plan > 0 ? plan : maxPlan;
@@ -766,10 +803,13 @@ function computeWeek(days, opts) {
                lastEnd: (CONFIG.END_AFTER_EVENTS && le !== undefined && le !== null) ? le : null,
                away: days[i].away || [],
                minEnd: x.t ? x.t.minEnd : null, maxEnd: x.t ? x.t.maxEnd : null,
-               lunchAt: lunchAt_(days[i].lunchStart) };
+               lunchAt: lunchAt_(days[i].lunchStart),
+               netHand: handNetto_(x.p, netState[x.date]) };
     if (kind === 'plan') {
       it.manual = manualEnd_(x.t, markedState[x.date]);
       it.nettoB = x.p.nettoB; it.restB = x.p.restB;
+      // Netto von Hand (ohne "%") wirkt wie "*": Ende folgt daraus, die übrigen Tage gleichen aus
+      if (!it.nettoB && it.netHand !== null) it.nettoB = { v: it.netHand, fix: true, min: null, max: null };
     }
     return it;
   });
@@ -781,7 +821,7 @@ function computeWeek(days, opts) {
     var cumBefore = 0;
     items.forEach(function (it) {
       if (it.kind === 'actual') cumBefore += actualNetto_(it).netto;
-      else if (it.kind === 'vacation') cumBefore += it.zusatz - it.abzug;
+      else if (it.kind === 'vacation' || it.kind === 'free') cumBefore += it.zusatz - it.abzug;
     });
     var fixedNet = {};
     planned.forEach(function (it) {
@@ -806,7 +846,7 @@ function computeWeek(days, opts) {
   // 3) Ausgabe
   // heutiger Ist-Tag (Ende erreicht): berechnetes Ende behält sein "%" bis zum nächsten Tag
   function keepPct(x) { return x.date === opts.today && !!x.t && !!x.t.autoEnd; }
-  var cum = 0, out = [], written = {}, pauses = {}, marked = {};
+  var cum = 0, out = [], written = {}, pauses = {}, marked = {}, nets = {};
   for (var n = 0; n < items.length; n++) {
     var it = items[n], x = it.x, soll = it.soll;
     var f = { pause: x.p.pause, pauseParts: x.p.pauseParts, netto: null, woche: null, rest: null, soll: soll,
@@ -817,6 +857,7 @@ function computeWeek(days, opts) {
       var r = result[it.i];
       f.pause = r.pause; f.netto = r.netto;
       f.nettoB = it.nettoB; f.restB = it.restB;
+      if (!x.p.nettoB) f.nettoHand = it.netHand;
       var fixStart = !!(x.t && x.t.fixStart);
       title = renderTitle(it.start, r.end, x.t, !it.manual, x.vac);
       if (x.date === opts.today) { cum += f.netto; f.woche = cum; f.rest = soll - cum; }
@@ -834,6 +875,7 @@ function computeWeek(days, opts) {
       }
       var a = actualNetto_(it);
       f.pause = a.pause; f.netto = a.netto;
+      f.nettoHand = it.netHand;
       cum += f.netto;
       f.woche = cum; f.rest = soll - cum;
       // heute bleibt das "%" stehen (Tag noch nicht abgeschlossen), es entfällt erst an einem späteren Tag
@@ -845,9 +887,16 @@ function computeWeek(days, opts) {
       cum += f.netto; f.woche = cum; f.rest = soll - cum;
       title = vacTitle_(x.vac);
       info = 'Urlaub' + (f.netto ? ', Netto ' + fmtHM(f.netto) : '') + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
+    } else if (it.kind === 'free') {
+      // "Netto: -": keine Pause, kein Tagessoll; Titel bleibt, es zählen nur Zusatz und Abzug
+      f.pause = null; f.netto = it.zusatz - it.abzug; f.nettoFree = true;
+      cum += f.netto;
+      if (x.date <= opts.today) { f.woche = cum; f.rest = soll - cum; }
+      info = 'Frei (Netto -), Soll ' + fmtHM(soll);
     } else {
       // Zukunft ohne Plan (freier Tag): nur Soll nachführen, Ist-Felder leer lassen
       f.pause = it.pk.v !== null ? it.pk.v : it.base;
+      if (it.netHand !== null) f.netto = f.nettoHand = it.netHand;
       info = 'Soll ' + fmtHM(soll);
     }
 
@@ -859,6 +908,11 @@ function computeWeek(days, opts) {
     if (lunchTarget !== null) info += ', Mittagspause ' + lunch + ' → ' + lunchTarget + ' min';
     pauses[x.date] = { p: f.pause, l: lunchTarget !== null ? lunchTarget : lunch, m: !!it.pk.explicit, pct: f.pauseMark === '%' };
 
+    // noch berechenbares Netto (heute und künftig) mit "%", ab dem ersten Lauf am Folgetag und von Hand ohne Zeichen
+    f.nettoMark = x.date >= opts.today && (f.nettoHand === null || f.nettoHand === undefined) ? '%' : '';
+    var byHand = f.nettoHand !== null && f.nettoHand !== undefined;
+    nets[x.date] = { v: byHand ? f.nettoHand : f.netto, m: byHand, pct: f.nettoMark === '%' };
+
     var desc = renderDescription(f);
     written[x.date] = soll;
     if (markedState[x.date] || /%/.test(title)) marked[x.date] = true;
@@ -867,7 +921,7 @@ function computeWeek(days, opts) {
                lunchTarget: lunchTarget, pause: f.pause, lunch: lunch,
                info: info, netto: f.netto, woche: f.woche, rest: f.rest, soll: soll });
   }
-  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked, vacOrig: vacOrig },
+  return { days: out, state: { written: written, anchors: res.anchors, pauses: pauses, marked: marked, vacOrig: vacOrig, nets: nets },
            sollChanged: res.changed };
 }
 
@@ -1020,7 +1074,7 @@ function manualNetto_(it) {
 /** Vergangener Tag bzw. heute nach dem Start: Ist aus dem Titel. */
 function actualNetto_(it) {
   var x = it.x;
-  if (!x.t || x.t.end === null) return { pause: null, netto: 0 };
+  if (!x.t || x.t.end === null) return { pause: null, netto: it.netHand || 0 };
   var gross = x.t.end - x.t.start, pause = it.pk.v;
   // Uhrzeitregel: Pause aus dem Formular gilt, sonst entscheidet die Lage von Start und Ende
   if (it.lunchAt !== null && x.p.legacyNetto === null) {
@@ -1030,7 +1084,7 @@ function actualNetto_(it) {
     if (x.p.legacyNetto !== null) pause = Math.max(0, gross - it.abzug + it.zusatz - x.p.legacyNetto);
     else pause = (gross - it.base >= CONFIG.LUNCH_MIN_TAGSOLL) ? it.base : 0;
   }
-  return { pause: pause, netto: gross - pause - it.abzug + it.zusatz };
+  return { pause: pause, netto: it.netHand !== null ? it.netHand : gross - pause - it.abzug + it.zusatz };
 }
 
 /** Uhrzeit der Mittagspause eines Tages: Beginn des Termins (PauseUm "termin") oder feste Uhrzeit, sonst null. */
