@@ -18,6 +18,12 @@ Bestehende Installationen mit aktivem AutoUpdate holen sich diese Version beim n
 `Deinstallieren.bat` (Windows) bzw. `Deinstallieren.command` (macOS) im Installationsordner doppelklicken. Details: **[Deinstallation](https://github.com/therealkarle/AutoTimeLog#deinstallation)**
 
 
+## Neu in 1.5.2
+
+- Außer-Haus-Termine, die vor `TermineBis` (18:00) enden, unterbrechen den Tag nur noch: Danach wird weitergearbeitet, das Ende rückt nach hinten und die Zeit wird abgezogen
+- Ein Tag ist erst am nächsten Kalendertag abgeschlossen: Ein berechnetes Ende (`%`) wird heute auch nach Erreichen der Uhrzeit neu geplant. Wer früher oder später geht, trägt die Uhrzeit ohne `%` ein
+
+
 ## Neu in 1.5.1
 
 - Ein später Termin ist nur noch eine Untergrenze: Der letzte Arbeitstag der Woche (auch ein halber Tag) nimmt weiter die Reststunden auf
