@@ -44,7 +44,8 @@
  * ("Name 06:45-<12:20"); greift die Grenze nicht, steht sie hinter der berechneten Zeit ("11:45<12:20").
  * Berechnete Enden liegen nie vor dem letzten Termin des Tages (EndeNachTerminen).
  * Berechnete Enden liegen nie in einem Außer-Haus-Termin (Abwesenheit oder Titel "Außer Haus");
- * das Ende rückt dann auf dessen Beginn, die fehlenden Stunden übernehmen die übrigen Tage.
+ * hört er vor TermineBis auf, wird danach weitergearbeitet und die Zeit abgezogen. Sonst rückt das
+ * Ende auf dessen Beginn, die fehlenden Stunden übernehmen die übrigen Tage.
  * In der Beschreibung wirken "*", ">" und "<" auch vor "Netto:" und "Rest:" geplanter Tage
  * ("Netto: *9:00 h", "Rest: < 5:00 h"); die übrigen geplanten Tage gleichen aus.
  * Noch berechenbares Netto (heute und künftig) steht mit "%" ("Netto: %8:00 h"), es entfällt am Folgetag;
@@ -731,7 +732,7 @@ function forcePause_(source, descPause, mark, lunch, lunchNewer) {
  *        lastEnd = Ende des letzten Kalendertermins des Tages (Minuten des Tages, optional)
  *        away = [[von, bis], …] Außer-Haus-Termine des Tages (Minuten des Tages, optional)
  * opts:  {today:'YYYY-MM-DD', mode:'start'|'recalc', startMin:Minuten (bei start), state,
- *         nowMin: aktuelle Uhrzeit in Minuten (bei recalc: heute planen, solange sie vor dem Ende liegt),
+ *         nowMin: aktuelle Uhrzeit in Minuten (bei recalc: nur für ein heutiges Ende ohne "%", siehe openToday_),
  *         lunchSource: 'lunch'|'day'|'newest' (optional, nur für Tage nach today)}
  * → {days:[{date, title, desc, changed, info}], state}
  *
@@ -805,7 +806,7 @@ function computeWeek(days, opts) {
       start = !x.t ? opts.startMin : x.t.fixStart ? x.t.start : clamp_(opts.startMin, x.t.minStart, x.t.maxStart);
     }
     else if (isToday && x.t && opts.mode === 'recalc' && openToday_(x.t, opts.nowMin, markedState[x.date])) {
-      // heute beim Aktualisieren: Ende neu planen, solange es nicht fixiert und noch nicht erreicht ist
+      // heute beim Aktualisieren: Ende neu planen, solange es nicht von Hand festgelegt ist
       kind = 'plan'; planMin = plan > 0 ? plan : maxPlan; start = x.t.start;
     }
     else if (isPast || isToday) kind = 'actual';
@@ -869,7 +870,7 @@ function computeWeek(days, opts) {
   }
 
   // 3) Ausgabe
-  // heutiger Ist-Tag (Ende erreicht): berechnetes Ende behält sein "%" bis zum nächsten Tag
+  // heute als Ist (Ende von Hand): ein "%" bleibt bis zum nächsten Tag
   function keepPct(x) { return x.date === opts.today && !!x.t && !!x.t.autoEnd; }
   var cum = 0, out = [], written = {}, pauses = {}, marked = {}, nets = {};
   for (var n = 0; n < items.length; n++) {
@@ -888,7 +889,8 @@ function computeWeek(days, opts) {
       cum += f.netto; f.woche = cum; f.rest = soll - cum; // künftige Tage: voraussichtlicher Stand am Tagesende
       info = (x.date === opts.today ? 'Start ' + fmtClock(it.start) + (fixStart ? ' (fest)' : '') + ', ' : 'Plan ') +
              'Netto ' + fmtHM(f.netto) + ', Pause ' + f.pause + ' min, Ende ' + fmtClock(r.end) +
-             (it.manual ? (x.t.fixEnd ? ' (fest)' : ' (von Hand)') : r.bumped ? ' (' + r.bumped + ')' : '');
+             (it.manual ? (x.t.fixEnd ? ' (fest)' : ' (von Hand)') : r.bumped ? ' (' + r.bumped + ')' : '') +
+             (r.away ? ', Außer Haus -' + fmtHM(r.away) : '');
       if (it.nettoB) info += boundInfo_('Netto', f.netto, it.nettoB);
       if (it.restB) info += boundInfo_('Rest', projRest[it.i], it.restB);
     } else if (it.kind === 'actual') {
@@ -904,7 +906,8 @@ function computeWeek(days, opts) {
       f.woche = cum; f.rest = soll - cum;
       // heute bleibt das "%" stehen (Tag noch nicht abgeschlossen), es entfällt erst an einem späteren Tag
       title = renderTitle(x.t.start, x.t.end, x.t, keepPct(x), x.vac);
-      info = (x.vac && !x.vac.half ? 'Urlaub mit Stunden, ' : '') + 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll);
+      info = (x.vac && !x.vac.half ? 'Urlaub mit Stunden, ' : '') + 'Netto ' + fmtHM(f.netto) + ', Woche ' + fmtHM(cum) + ' / ' + fmtHM(soll) +
+             (a.away ? ', Außer Haus -' + fmtHM(a.away) : '');
     } else if (it.kind === 'vacation') {
       // ganztägiger Urlaub ohne Uhrzeiten: Tagessoll 0, es zählen nur Zusatz und Abzug
       f.pause = null; f.netto = it.zusatz - it.abzug;
@@ -1044,13 +1047,15 @@ function shiftBack_(slots, a, base, upTo, delta) {
  */
 function planDay_(it, tagSoll) {
   var fp = formPause_(it), fixedPause = fp !== null, pause;
+  var work = it.start + tagSoll - it.zusatz + it.abzug;   // Ende ohne Pause und ohne Außer Haus
   if (fixedPause) pause = fp;
   else if (it.lunchAt !== null) {
     // Uhrzeitregel: endet der Tag ohne Pause spätestens zur Mittagspause, gibt es keine
-    var e0 = it.start + tagSoll - it.zusatz + it.abzug;
+    var e0 = awayEnd_(it, work, 0).end;
     pause = e0 > it.lunchAt ? windowPause_(it, it.start, e0 + it.base) : 0;
   } else pause = tagSoll >= CONFIG.LUNCH_MIN_TAGSOLL ? it.base : 0;
-  var end = it.start + tagSoll + pause - it.zusatz + it.abzug, bumped = false;
+  var shifted = awayEnd_(it, work + pause, pause);
+  var end = shifted.end, bumped = shifted.cut ? 'Außer Haus' : false;
   // "Netto: *…" geht vor dem letzten Termin des Tages
   if (it.lastEnd !== null && end < it.lastEnd && !(it.nettoB && it.nettoB.fix)) { end = it.lastEnd; bumped = 'letzter Termin'; }
   if (it.minEnd !== null && it.minEnd !== undefined && end < it.minEnd) { end = it.minEnd; bumped = 'frühestens'; }
@@ -1059,20 +1064,63 @@ function planDay_(it, tagSoll) {
   var out = beforeAway_(end, it.away);
   if (out < end) { end = Math.max(out, it.start); bumped = 'Außer Haus'; }
   if (bumped && (!fixedPause || pause > end - it.start)) pause = autoPause_(it, it.start, end);
-  return { end: end, pause: pause, netto: end - it.start - pause - it.abzug + it.zusatz, bumped: bumped };
+  var gone = awayMin_(it, it.start, end, pause);
+  return { end: end, pause: pause, netto: end - it.start - pause - it.abzug + it.zusatz - gone, away: gone, bumped: bumped };
 }
 
 /** Liegt end in einem Außer-Haus-Termin, rückt es auf dessen Beginn. Aneinandergrenzende Termine zählen als einer. */
 function beforeAway_(end, away) {
-  var from = null, to = null;
-  var sorted = away.slice().sort(function (a, b) { return a[0] - b[0]; });
-  for (var i = 0; i < sorted.length; i++) {
-    if (to === null || sorted[i][0] > to) {
-      if (to !== null && end > from && end < to) return from;
-      from = sorted[i][0]; to = sorted[i][1];
-    } else to = Math.max(to, sorted[i][1]);
+  var blocks = mergeAway_(away);
+  for (var i = 0; i < blocks.length; i++) if (end > blocks[i][0] && end < blocks[i][1]) return blocks[i][0];
+  return end;
+}
+
+/** Außer-Haus-Termine sortiert, aneinandergrenzende und überlappende zusammengefasst. */
+function mergeAway_(away) {
+  var out = [];
+  (away || []).slice().sort(function (a, b) { return a[0] - b[0]; }).forEach(function (a) {
+    var last = out[out.length - 1];
+    if (!last || a[0] > last[1]) out.push([a[0], a[1]]);
+    else last[1] = Math.max(last[1], a[1]);
+  });
+  return out;
+}
+
+/** Ab dieser Uhrzeit endet der Tag: ein Außer-Haus-Termin, der so spät aufhört, wird nicht mehr nachgearbeitet. */
+function awayLimit_() { return CONFIG.EVENTS_UNTIL === null ? 24 * 60 : CONFIG.EVENTS_UNTIL; }
+
+/** Minuten eines Außer-Haus-Abschnitts [from, to], die nicht schon als Mittagspause abgezogen sind. */
+function awayNet_(it, from, to, end, pause) {
+  var lunch = (it.lunchAt !== null && end > it.lunchAt)
+    ? Math.max(0, Math.min(to, it.lunchAt + pause) - Math.max(from, it.lunchAt)) : 0;
+  return Math.max(0, to - from - lunch);
+}
+
+/**
+ * Berechnetes Ende um die Außer-Haus-Zeit verschieben: hört ein Termin vor Tagesende (TermineBis) auf, geht
+ * es danach weiter. Sonst endet der Tag an seinem Beginn (cut).
+ */
+function awayEnd_(it, end, pause) {
+  var blocks = mergeAway_(it.away);
+  for (var i = 0; i < blocks.length; i++) {
+    var from = Math.max(blocks[i][0], it.start), to = blocks[i][1];
+    if (to <= it.start) continue;
+    if (end <= from) break;
+    if (to >= awayLimit_() && end < to) return { end: from, cut: true };
+    end = Math.max(to, end + awayNet_(it, from, to, end, pause));
   }
-  return to !== null && end > from && end < to ? from : end;
+  return { end: end, cut: false };
+}
+
+/** Abzug für Außer Haus zwischen Start und Ende (Unterbrechungen, nach denen weitergearbeitet wird). */
+function awayMin_(it, start, end, pause) {
+  var sum = 0;
+  mergeAway_(it.away).forEach(function (b) {
+    var from = Math.max(b[0], start), to = Math.min(b[1], end);
+    // reicht der Termin über ein von Hand gesetztes Ende bis zum Tagesende, bleibt die Zeit wie eingetragen
+    if (to > from && (b[1] <= end || b[1] < awayLimit_())) sum += awayNet_(it, from, to, end, pause);
+  });
+  return sum;
 }
 
 /** Außer-Haus-Termin: Kalender-Abwesenheit oder Titel "Außer Haus". */
@@ -1081,20 +1129,23 @@ function isAway_(type, title) {
 }
 
 /**
- * Heutiges Ende beim Aktualisieren noch offen? Nicht bei von Hand festgelegtem Ende (ohne "%" oder mit "*") und nicht, wenn die
- * aktuelle Uhrzeit (nowMin) das eingetragene Ende erreicht hat (dann gilt der Tag als Ist).
+ * Heutiges Ende beim Aktualisieren noch offen? Abgeschlossen ist ein Tag erst am nächsten Kalendertag: ein berechnetes
+ * Ende ("%") wird heute auch dann neu geplant, wenn es schon erreicht ist. Offen ist es nie bei von Hand festgelegtem
+ * Ende (ohne "%" oder mit "*"). Ein Ende ohne "%" an einem vom Skript noch nie geschriebenen Tag (Serientermin) wird
+ * geplant, solange es nach der aktuellen Uhrzeit (nowMin) liegt, danach gilt es als eingetragene Arbeitszeit.
  */
 function openToday_(t, nowMin, marked) {
-  if (nowMin === undefined || nowMin === null) return false;
   if (manualEnd_(t, marked)) return false;
-  return t.end === null || nowMin < t.end;
+  if (t.end === null || t.autoEnd || t.boundEnd) return true;
+  return nowMin !== undefined && nowMin !== null && nowMin < t.end;
 }
 
 /** Geplanter Tag mit fixiertem Ende ("*"): Netto aus Start und eingetragenem Ende. */
 function manualNetto_(it) {
   var gross = it.x.t.end - it.start, fp = formPause_(it);
   var pause = fp !== null ? fp : autoPause_(it, it.start, it.x.t.end);
-  return { end: it.x.t.end, pause: pause, netto: gross - pause - it.abzug + it.zusatz };
+  var gone = awayMin_(it, it.start, it.x.t.end, pause);
+  return { end: it.x.t.end, pause: pause, netto: gross - pause - it.abzug + it.zusatz - gone, away: gone };
 }
 
 /** Vergangener Tag bzw. heute nach dem Start: Ist aus dem Titel. */
@@ -1108,9 +1159,10 @@ function actualNetto_(it) {
     pause = fp !== null ? fp : windowPause_(it, x.t.start, x.t.end);
   } else if (pause === null) {
     if (x.p.legacyNetto !== null) pause = Math.max(0, gross - it.abzug + it.zusatz - x.p.legacyNetto);
-    else pause = (gross - it.base >= CONFIG.LUNCH_MIN_TAGSOLL) ? it.base : 0;
+    else pause = (gross - awayMin_(it, x.t.start, x.t.end, 0) - it.base >= CONFIG.LUNCH_MIN_TAGSOLL) ? it.base : 0;
   }
-  return { pause: pause, netto: it.netHand !== null ? it.netHand : gross - pause - it.abzug + it.zusatz };
+  var gone = awayMin_(it, x.t.start, x.t.end, pause);
+  return { pause: pause, away: gone, netto: it.netHand !== null ? it.netHand : gross - pause - it.abzug + it.zusatz - gone };
 }
 
 /** Uhrzeit der Mittagspause eines Tages: Beginn des Termins (PauseUm "termin") oder feste Uhrzeit, sonst null. */
@@ -1139,7 +1191,8 @@ function windowPause_(it, start, end) {
 /** Pause ohne Vorgabe aus dem Formular für einen Tag mit Start und Ende. */
 function autoPause_(it, start, end) {
   if (it.lunchAt !== null) return windowPause_(it, start, end);
-  return (end - start - it.abzug + it.zusatz - it.base >= CONFIG.LUNCH_MIN_TAGSOLL) ? it.base : 0;
+  var work = end - start - it.abzug + it.zusatz - awayMin_(it, start, end, 0);
+  return (work - it.base >= CONFIG.LUNCH_MIN_TAGSOLL) ? it.base : 0;
 }
 
 function normalizeDesc(desc) {

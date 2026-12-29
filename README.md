@@ -21,7 +21,7 @@ Rest: 16:00 h
 - **Eigenes Arbeitszeitmodell:** Stunden je Wochentag, Halbtage, freie Tage, abweichendes Wochensoll.
 - **Pause aus dem Kalender:** Ein Termin „Mittagspause“ gibt die Pausendauer vor, sonst gilt die Standardpause.
 - **Termine berücksichtigt:** Das vorgeschlagene Ende liegt nie vor dem Ende des letzten Termins des Tages.
-- **Außer Haus:** Ein berechnetes Ende liegt nie in einem Außer-Haus-Termin, sondern spätestens an dessen Beginn.
+- **Außer Haus:** Hört der Termin vor `TermineBis` (18:00) auf, wird danach weitergearbeitet und die Zeit abgezogen. Sonst endet der Tag an seinem Beginn.
 - **Manuell übersteuerbar:** Uhrzeit im Titel überschreiben, und sie bleibt stehen. Alle Schreibweisen in [FORMULAR.md](FORMULAR.md).
 - **Selbstaktualisierend:** Neue Versionen werden automatisch aus den GitHub-Releases installiert, Einstellungen bleiben erhalten.
 
@@ -75,7 +75,7 @@ Die Zeichen stehen direkt vor der Uhrzeit, ohne Leerzeichen. `%` betrifft nur da
 
 | Zeichen | Bedeutung | Beispiel | Wirkung |
 |---|---|---|---|
-| `%` | Vom Skript berechnet | `Anna 07:30 - %16:00` | Ende wird bei jedem Lauf neu berechnet. Ist das Ende erreicht, wird es nicht mehr neu berechnet, das `%` bleibt aber bis zum nächsten Tag stehen. Erst an einem späteren Tag entfernt das Skript das `%`. Ein von Hand festgelegtes Ende wird wieder freigegeben, indem `%` davorgesetzt, die Uhrzeit gelöscht (`Anna 07:30 -`) oder `auto` statt der Uhrzeit geschrieben wird (`Anna 07:30 - auto`). |
+| `%` | Vom Skript berechnet | `Anna 07:30 - %16:00` | Ende wird bei jedem Lauf neu berechnet. Das gilt auch heute nach Erreichen der Uhrzeit: Abgeschlossen ist ein Tag erst am nächsten Kalendertag, dann entfernt das Skript das `%`. Ein von Hand festgelegtes Ende wird wieder freigegeben, indem `%` davorgesetzt, die Uhrzeit gelöscht (`Anna 07:30 -`) oder `auto` statt der Uhrzeit geschrieben wird (`Anna 07:30 - auto`). |
 | *(ohne Zeichen)* | Von Hand festgelegt | `Anna 07:30 - 15:00` | Ende bleibt stehen, die übrigen Tage der Woche gleichen aus. |
 | `*` | Fixiert | `Anna *07:30 - 16:00` | Start bleibt 07:30, auch bei späterem PC-Start (z. B. Arbeitsbeginn unterwegs). Am Ende hält `*15:00` die Uhrzeit fest, auch wenn sie dem berechneten Wert entspricht. |
 | `<` | Spätestens | `Anna 07:00 - <12:20` | Ende spätestens 12:20. Am Start: `<08:00` setzt bei PC-Start 08:30 den Start auf 08:00. |

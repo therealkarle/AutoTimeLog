@@ -144,10 +144,10 @@ eq('Lunch: Termin 30 → kein Resize', L2.days[2].lunchTarget, null);
 
 // Pause im Formular am Dienstag auf 90 → Termin wird 90
 let lw3 = L2.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: lw2[i].lunch }));
-lw3[1].desc = lw3[1].desc.replace('Pause: 45 min', 'Pause: 90 min');
+lw3[1].desc = lw3[1].desc.replace('Pause: %45 min', 'Pause: 90 min');
 let L3 = A.computeWeek(lw3, { today: '2026-12-08', mode: 'recalc', state: L2.state });
 eq('Lunch: Formular 90 → Termin 90', L3.days[1].lunchTarget, 90);
-eq('Lunch: Formular 90 → Netto 7:15 (Titel 07:00 - 15:45)', A.fmtHM(L3.days[1].netto), '7:15');
+eq('Lunch: Formular 90 → heute noch offen, Ende rückt', [L3.days[1].title, A.fmtHM(L3.days[1].netto)], ['Florian 07:00 - %16:30', '8:00']);
 // Folgelauf mit angepasstem Termin: stabil
 let lw4 = L3.days.map((d, i) => ({ date: d.date, title: d.title, desc: d.desc, lunch: i === 1 ? 90 : lw3[i].lunch }));
 let L4 = A.computeWeek(lw4, { today: '2026-12-08', mode: 'recalc', state: L3.state });
@@ -349,7 +349,17 @@ eq('Außer Haus: Do bis 15:00', P.days[3].title, 'Florian 07:00 - %15:00');
 eq('Außer Haus: Fr länger', P.days[4].title, 'Florian 07:00 - %17:00');
 eq('Außer Haus geht vor letztem Termin', AW([[T(15, 0), T(23, 30)]], { lastEnd: T(17, 0) }).days[3].title, 'Florian 07:00 - %15:00');
 eq('Außer Haus aneinander', AW([[T(15, 30), T(18, 0)], [T(14, 0), T(15, 30)]]).days[3].title, 'Florian 07:00 - %14:00');
-eq('Außer Haus beendet vor Ende', AW([[T(10, 30), T(12, 0)]]).days[3].title, 'Florian 07:00 - %16:00');
+P = AW([[T(10, 30), T(12, 0)]]);
+eq('Außer Haus beendet vor Ende: danach weiter', P.days[3].title, 'Florian 07:00 - %17:30');
+eq('Außer Haus beendet vor Ende: Netto bleibt 8:00', A.fmtHM(P.days[3].netto), '8:00');
+eq('Außer Haus beendet vor Ende: Fr unverändert', P.days[4].title, 'Florian 07:00 - %16:00');
+eq('Außer Haus über das Ende hinaus, vor 18:00 vorbei', AW([[T(15, 0), T(17, 0)]]).days[3].title, 'Florian 07:00 - %18:00');
+eq('Außer Haus zweimal', AW([[T(9, 0), T(10, 0)], [T(16, 30), T(17, 0)]]).days[3].title, 'Florian 07:00 - %17:30');
+eq('Außer Haus früh und abends', AW([[T(10, 0), T(11, 0)], [T(16, 0), T(22, 0)]]).days[3].title, 'Florian 07:00 - %16:00');
+// vergangener Tag und Ende von Hand: Unterbrechung wird abgezogen
+const awayPast = A.computeWeek(awayDays([[T(10, 30), T(12, 0)]]), { today: '2026-12-25', mode: 'recalc', state: null });
+eq('Außer Haus am vergangenen Tag', A.fmtHM(awayPast.days[3].netto), '6:30');
+eq('Außer Haus bei festem Ende', A.fmtHM(AW([[T(10, 30), T(12, 0)]], { title: 'Florian 07:00 - *16:00' }).days[3].netto), '6:30');
 eq('Außer Haus ganzer Tag', AW([[0, T(24, 0)]]).days[3].title, 'Florian 07:00 - %07:00');
 // abschaltbar
 A.applySettings(Object.assign({}, FLORIAN, { EndeNachTerminen: false }));
@@ -502,7 +512,12 @@ const TW = (frTitle, nowMin) => A.computeWeek(tw(frTitle), { today: '2026-11-27'
 eq('Heute vor Ende: Ende neu (Rest 4:35, keine Pause)', TW('Florian 06:45 - 12:20', T(9, 0)).title, 'Florian 06:45 - %11:20');
 eq('Heute vor Ende: Rest 0', A.fmtHM(TW('Florian 06:45 - 12:20', T(9, 0)).rest), '0:00');
 eq('Heute nach Ende: Ist bleibt', TW('Florian 06:45 - 12:20', T(12, 30)).title, 'Florian 06:45 - 12:20');
-eq('Heute nach Ende: % bleibt bis zum nächsten Tag', TW('Florian 06:45 - %12:20', T(12, 30)).title, 'Florian 06:45 - %12:20');
+eq('Heute nach Ende: berechnetes Ende bleibt offen', TW('Florian 06:45 - %12:20', T(12, 30)).title, 'Florian 06:45 - %11:20');
+// Außer Haus nachträglich: altes, schon erreichtes Ende wird am selben Tag neu gerechnet, am Folgetag nicht mehr
+const late = (today) => A.computeWeek(awayDays([[T(14, 0), T(16, 0)]], { title: 'Florian 07:00 - %14:00' }),
+  { today, mode: 'recalc', nowMin: T(20, 0), state: null }).days[3].title;
+eq('Heute nach Ende: Außer Haus verlängert noch', late('2026-12-24'), 'Florian 07:00 - %18:00');
+eq('Folgetag: Tag abgeschlossen', late('2026-12-25'), 'Florian 07:00 - 14:00');
 eq('Heute mit Stern: Ende bleibt', TW('Florian 06:45 - *12:20', T(9, 0)).title, 'Florian 06:45 - *12:20');
 eq('Heute ohne Uhrzeit (Test/alt): Ist bleibt', TW('Florian 06:45 - 12:20', undefined).title, 'Florian 06:45 - 12:20');
 A.applySettings(FLORIAN);
